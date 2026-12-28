@@ -342,6 +342,112 @@ function flatskjerm(v, s, kant, dybde, stoff, bunn = kant) {
   v.gjenskinn(s);
 }
 
+/* ---- Fjernkontrollen ---- */
+// De nye TV-ene har ingen knapper på forsiden, akkurat som i virkeligheten.
+// Derfor ligger det en fjernkontroll på et lite bord foran dem. Alle knappene virker.
+// framtid = true gir en gjennomsiktig utgave som svever, uten bord.
+function fjernkontroll(v, framtid = false) {
+  const { T } = v;
+  const g = v.gruppe(0, framtid ? -1.62 : -1.72, 0.95);
+  g.rotation.x = -0.62; // vippes bakover, så knappene peker mot deg
+
+  // Selve kassa
+  const kasse = framtid
+    ? v.stoff('#10314a', { transparent: true, opacity: 0.75, emissive: '#0d6a80', emissiveIntensity: 0.5, roughness: 0.2 })
+    : v.stoff('#121317', { roughness: 0.85 });
+  g.add(v.plate(v.rund(3.06, 0.78, 0.2), 0.12, kasse, 0, 0, -0.14, 0.04));
+
+  // Tegner et tegn eller et ord på en gjennomsiktig flate.
+  const trykk = (b, h, tegn, x, y, z, forelder) => {
+    const lerret = document.createElement('canvas');
+    lerret.width = 256;
+    lerret.height = Math.round((256 * h) / b);
+    const c = lerret.getContext('2d');
+    c.fillStyle = c.strokeStyle = framtid ? '#c9fbff' : '#f4f1ea';
+    c.lineWidth = 20;
+    c.lineCap = c.lineJoin = 'round';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    tegn(c);
+    const bilde = new T.CanvasTexture(lerret);
+    bilde.colorSpace = T.SRGBColorSpace;
+    bilde.anisotropy = 8;
+    const flate = new T.Mesh(new T.PlaneGeometry(b, h), new T.MeshBasicMaterial({ map: bilde, transparent: true, depthWrite: false, toneMapped: false }));
+    flate.position.set(x, y, z);
+    forelder.add(flate);
+  };
+  const strek = (c, punkter) => {
+    c.beginPath();
+    punkter.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.stroke();
+  };
+
+  // [hva knappen gjør, ord under, plass, farge, tegning]
+  const knapper = [
+    ['strom', 'AV/PÅ', -1.2, '#c62b1c', (c) => {
+      c.beginPath();
+      c.arc(128, 136, 66, -0.9, Math.PI + 0.9);
+      c.stroke();
+      strek(c, [[128, 50], [128, 122]]);
+    }],
+    ['lyd', 'LYD', -0.6, '#2c2e36', (c) => {
+      c.beginPath();
+      [[52, 102], [90, 102], [136, 62], [136, 194], [90, 154], [52, 154]].forEach(([x, y]) => c.lineTo(x, y));
+      c.fill();
+      for (const r of [36, 72]) {
+        c.beginPath();
+        c.arc(142, 128, r, -0.7, 0.7);
+        c.stroke();
+      }
+    }],
+    ['kanalNed', 'KANAL −', 0, '#2c2e36', (c) => strek(c, [[152, 70], [92, 128], [152, 186]])],
+    ['kanal', 'KANAL +', 0.6, '#2c2e36', (c) => strek(c, [[104, 70], [164, 128], [104, 186]])],
+    ['bilde', 'BILDE', 1.2, '#0f8f86', (c) => {
+      c.strokeRect(54, 72, 148, 112);
+      strek(c, [[60, 176], [106, 122], [138, 156], [160, 136], [196, 172]]);
+    }],
+  ].map(([navn, ord, x, farge, tegning]) => {
+    const knapp = v.legg(new T.CylinderGeometry(0.2, 0.22, 0.12, 40), v.stoff(farge, { roughness: 0.8, emissive: farge, emissiveIntensity: framtid ? 0.3 : 0 }), x, 0.09, 0.07, g);
+    knapp.rotation.x = Math.PI / 2;
+    v.klikk(knapp, navn);
+    const topp = v.gruppe(0, 0.063, 0, knapp);
+    topp.rotation.x = -Math.PI / 2; // tegnet ligger flatt oppå knappen
+    trykk(0.3, 0.3, tegning, 0, 0, 0, topp);
+    trykk(0.56, 0.14, (c) => {
+      c.font = '800 46px Figtree, Arial, sans-serif';
+      c.fillText(ord, 128, 34);
+    }, x, -0.25, 0.025, g);
+    // En usynlig, større flate rundt knappen gjør den lett å treffe med fingeren.
+    const flate = new T.Mesh(new T.PlaneGeometry(0.58, 0.76), new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    flate.position.set(x, 0, 0.02);
+    flate.userData.knapp = knapp;
+    g.add(flate);
+    v.klikk(flate, navn);
+    return knapp;
+  });
+
+  // Lampa som blinker rødt når du trykker, som på en ekte fjernkontroll
+  const diode = v.kule(0.035, v.stoff('#5a1410', { emissive: '#ff2a12', emissiveIntensity: 0 }), 0, 0.4, -0.04, g);
+
+  if (!framtid) {
+    // Et lite bord, og en kile som holder fjernkontrollen på skrå
+    v.boks(3.7, 0.07, 1.1, v.treverk, 0, -2.02, 0.95);
+    v.boks(2.5, 0.2, 0.3, v.sortPlast, 0, -1.9, 0.82);
+    for (const x of [-1.7, 1.7]) for (const z of [0.5, 1.4]) v.boks(0.07, 0.38, 0.07, v.krom, x, -2.23, z);
+  }
+
+  // Kjøres for hvert bilde: knappen spretter opp igjen etter et trykk.
+  return () => {
+    let mest = 0;
+    knapper.forEach((k) => {
+      const nede = (k.userData.nede = (k.userData.nede || 0) * 0.86);
+      k.position.z = 0.07 - nede * 0.06;
+      mest = Math.max(mest, nede);
+    });
+    diode.material.emissiveIntensity = mest * 5;
+  };
+}
+
 /* ---- 6. FØRSTE FLATSKJERM, SØLV OG SVART (rundt 2004, kanal 6) ---- */
 function lcd(v) {
   const skjerm = { x: 0, y: 0.2, z: 0.05, b: 4.2, h: 2.3625 };
@@ -357,7 +463,14 @@ function lcd(v) {
   fot.scale.z = 0.5;
   v.boks(0.5, 0.25, 0.14, solvM, 0, -1.48, -0.35);
   const lampe = v.kule(0.022, v.stoff('#4db4ff', { emissive: '#4db4ff' }), 2.1, -1.31, 0.08);
-  return { skjerm, oppdater: ({ paa }) => (lampe.material.emissiveIntensity = paa ? 3 : 0) };
+  const fjern = fjernkontroll(v);
+  return {
+    skjerm,
+    oppdater({ paa }) {
+      lampe.material.emissiveIntensity = paa ? 3 : 0;
+      fjern();
+    },
+  };
 }
 
 /* ---- 7. TYNN LED-TV PÅ TO FØTTER (2018, kanal 7) ---- */
@@ -371,7 +484,7 @@ function led(v) {
       fot.rotation.x = retning * 0.45; // danner en omvendt V
     }
   }
-  return { skjerm };
+  return { skjerm, oppdater: fjernkontroll(v) };
 }
 
 /* ---- 8. NESTEN BARE BILDE, MED LYS BAK (i dag, kanal 8) ---- */
@@ -384,6 +497,8 @@ function oled(v) {
   v.plate(v.rund(2.7, 0.13, 0.06), 0.28, v.stoff('#1b1c21', { roughness: 0.9 }), 0, -1.6, 0.05, 0.02);
   v.boks(1.3, 0.05, 0.6, v.stoff('#0c0d10', { metalness: 0.6, roughness: 0.3 }), 0, -1.67, -0.3);
   v.boks(0.6, 0.45, 0.05, v.stoff('#0c0d10', { metalness: 0.6, roughness: 0.3 }), 0, -1.45, -0.12);
+  const fjern = fjernkontroll(v);
+
   // Lyset på veggen bak: en myk, farget glød som skifter sakte
   const glod = new T.Mesh(
     new T.PlaneGeometry(9.5, 6.4),
@@ -394,6 +509,7 @@ function oled(v) {
   return {
     skjerm,
     oppdater({ tid, paa }) {
+      fjern();
       glod.material.color.setHSL((0.48 + Math.sin(tid * 0.15) * 0.18 + 1) % 1, 0.8, 0.5);
       glod.material.opacity = paa ? 0.75 + Math.sin(tid * 0.7) * 0.1 : 0;
     },
@@ -458,10 +574,13 @@ function holo(v) {
     punkter.push(p);
   }
 
+  const fjern = fjernkontroll(v, true); // svever, den også
+
   return {
     skjerm,
     svever: true, // stue3d.js lar TV-en duve opp og ned
     oppdater({ tid, paa }) {
+      fjern();
       lag.forEach((g, i) => {
         g.visible = paa;
         if (i !== 2) g.scale.setScalar(1 + Math.sin(tid * 1.1 + i) * 0.012);
@@ -490,8 +609,8 @@ export const EPOKER = {
   kube: { bygg: kube, tapet: 'pastell', lys: '#6a9aff' },
   reise: { bygg: reise, tapet: 'pastell', lys: '#ff8ac0' },
   solv: { bygg: solv, tapet: 'svamp', lys: '#8aa8ff' },
-  lcd: { bygg: lcd, tapet: 'rolig', lys: '#ffe08a' },
-  led: { bygg: led, tapet: 'rolig', lys: '#ffb27a' },
-  oled: { bygg: oled, tapet: 'spiler', lys: '#8affc0' },
-  holo: { bygg: holo, tapet: 'framtid', lys: '#5ff0ff' },
+  lcd: { bygg: lcd, tapet: 'rolig', lys: '#ffe08a', fjern: true },
+  led: { bygg: led, tapet: 'rolig', lys: '#ffb27a', fjern: true },
+  oled: { bygg: oled, tapet: 'spiler', lys: '#8affc0', fjern: true },
+  holo: { bygg: holo, tapet: 'framtid', lys: '#5ff0ff', fjern: true },
 };

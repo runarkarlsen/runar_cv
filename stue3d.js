@@ -541,6 +541,8 @@ export async function startStue(app) {
     tv = ferdigeTver[navn];
     tv.gruppe.visible = true;
     settTapet(tv.epoke.tapet);
+    // Nye TV-er har ingen knapper. Der ligger fjernkontrollen klar i stedet for hintet.
+    hint.hidden = !!tv.epoke.fjern;
 
     // Brede TV-er trenger bredere HTML-skjerm. Høyden er alltid 600.
     skjermBredde = Math.round((600 * tv.skjerm.b) / tv.skjerm.h);
@@ -654,6 +656,8 @@ export async function startStue(app) {
   const strale = new T.Raycaster();
   const peker = new T.Vector2();
 
+  let truffet; // tingen strålen traff sist
+
   // Sender en tenkt stråle fra kameraet gjennom musepekeren, og ser hva den treffer.
   const treff = (e) => {
     const r = lerret.getBoundingClientRect();
@@ -663,7 +667,8 @@ export async function startStue(app) {
       for (let f = k; f; f = f.parent) if (!f.visible) return false;
       return true;
     });
-    return strale.intersectObjects(synlige, false)[0]?.object.userData.navn || '';
+    truffet = strale.intersectObjects(synlige, false)[0]?.object;
+    return truffet?.userData.navn || '';
   };
 
   addEventListener('pointermove', (e) => {
@@ -689,6 +694,9 @@ export async function startStue(app) {
     if (navn === 'skjerm' && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) return app.steg(dx < 0 ? 1 : -1); // sveip
     if (Math.hypot(dx, dy) > 12) return; // dro i stedet for å trykke
     if (navn === 'skjerm') app.nesteBilde();
+    if (truffet) (truffet.userData.knapp || truffet).userData.nede = 1; // knappen trykkes ned
+    if (navn === 'bilde') app.nesteBilde();
+    if (navn === 'kanalNed') app.steg(-1);
     if (navn === 'kanal') app.steg(1);
     if (navn === 'lyd') app.byttLyd();
     if (navn === 'strom') app.byttStrom();

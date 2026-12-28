@@ -76,12 +76,12 @@ export const KANALER = [
     tittel: 'Ut i naturen',
     tid: '1983–1986',
     historie:
-      'Naturfaglinja på videregående, med matte, fysikk og kjemi. Så et friår på Voss folkehøgskole, med nye gode venner, friluftsliv og ski.',
-    linje: 'Naturfag på Re vgs, så Voss folkehøgskole',
+      'Realfag på videregående, med matte, fysikk og kjemi. Så et friår på Voss folkehøgskole, med nye gode venner, friluftsliv og ski.',
+    linje: 'Realfag på Re vgs, så Voss folkehøgskole',
     knapp: 'Hør fortelleren',
     lyd: 'fugl',
     bilder: [
-      { fil: 'russ1.jpg', tekst: '«Mai 1985: Eleven fra naturfaglinja skifter farge til rødt. Her med farmor.»' },
+      { fil: 'russ1.jpg', tekst: '«Mai 1985: Realfagseleven skifter farge til rødt. Her med farmor.»' },
       { fil: 'svane.jpg', tekst: '«På russerevyen danser hannen Svanens død.»' },
       { fil: 'voss.jpg', tekst: '«Så trekker han vestover, til folkehøgskolen på Voss.»' },
       { fil: 'finse3.jpg', tekst: '«Arten trives best i snø og sol. Her på Finse.»' },

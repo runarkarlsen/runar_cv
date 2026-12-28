@@ -225,6 +225,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; }
 .d3 [data-tv="holo"] .kanalnr { color: #8ff5ff; background: #06182acc; }
 .d3 [data-tv="holo"] .tekst span { background: #06182ad9; color: #d6fbff; }
 
+.hint3d[hidden] { display: none; }
 .hint3d { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); width: max-content; max-width: 100%; background: #120810c9; color: var(--lys); font-size: 14px; font-weight: 600; padding: 5px 14px; border-radius: 99px; }
 
 @media (max-width: 860px) {
