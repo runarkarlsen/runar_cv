@@ -225,38 +225,75 @@ function kube(v) {
   };
 }
 
-/* ---- 4. RØD REISE-TV MED HÅNDTAK (rundt 1990, kanal 4) ---- */
+/* ---- 4. BEIGE REISE-TV MED HÅNDTAK (rundt 1990, kanal 4) ---- */
+
+// Et lite mønster av prikker (korn) eller streker (børstet metall).
+// Brukes som «bumpMap»: lyse og mørke punkter blir små humper i overflaten,
+// så plast ser ut som plast og ikke som blank lakk.
+function humper(v, gjenta, streker = false) {
+  const lerret = document.createElement('canvas');
+  lerret.width = lerret.height = 256;
+  const c = lerret.getContext('2d');
+  c.fillStyle = '#808080';
+  c.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 9000; i++) {
+    const lys = 70 + Math.random() * 120;
+    c.fillStyle = `rgb(${lys},${lys},${lys})`;
+    c.fillRect(Math.random() * 256, Math.random() * 256, streker ? 60 : 2, streker ? 1 : 2);
+  }
+  const bilde = new v.T.CanvasTexture(lerret);
+  bilde.wrapS = bilde.wrapT = v.T.RepeatWrapping;
+  bilde.repeat.set(gjenta, gjenta);
+  return bilde;
+}
+
 function reise(v) {
   const { T } = v;
   const skjerm = { x: -0.5, y: -0.02, z: 0.07, b: 3.04, h: 2.28 };
-  const rod = v.lakk('#d8321f');
-  const hvit = v.lakk('#fff6e2');
+  const korn = humper(v, 2);
+  // Vil du ha en annen farge på TV-en? Bytt fargekoden i «beige».
+  const beige = v.stoff('#c9bda2', { roughness: 0.62, bumpMap: korn, bumpScale: 0.6 });
+  const mork = v.stoff('#2b2826', { roughness: 0.6, bumpMap: korn, bumpScale: 0.5 });
+  const metall = v.stoff('#b5b1a8', { metalness: 0.75, roughness: 0.42, bumpMap: humper(v, 1, true), bumpScale: 0.3 });
 
-  benk(v, v.stoff('#e9e4da', { roughness: 0.4 }), -1.56);
-  v.plate(v.rund(4.6, 2.9, 0.5), 1.2, rod, 0, -0.04, -1.3, 0.14);
-  v.plate(v.rund(4.34, 2.62, 0.4), 0.05, hvit, 0, -0.04, 0.0, 0.03);
+  benk(v, v.stoff('#e9e4da', { roughness: 0.4 }), -1.6);
+  // Kassa: bakdel og fordel med en mørk skjøt imellom, slik ekte TV-er har
+  v.plate(v.rund(4.4, 2.7, 0.3), 0.75, beige, 0, -0.04, -1.45, 0.14);
+  v.plate(v.rund(4.5, 2.78, 0.3), 0.04, mork, 0, -0.04, -0.6, 0.02);
+  v.plate(v.rund(4.58, 2.86, 0.3), 0.5, beige, 0, -0.04, -0.52, 0.06);
+  for (const side of [-1, 1]) v.boks(0.6, 0.07, 0.8, mork, side * 1.5, -1.55, -0.6); // gummiføtter
   v.hull(v.buet(skjerm.b, skjerm.h), skjerm.x, skjerm.y, skjerm.z + 0.03);
-  ramme(v, v.rund(skjerm.b + 0.24, skjerm.h + 0.2, 0.3), v.buet(skjerm.b, skjerm.h, true), 0.1, v.sortPlast, skjerm.x, skjerm.y, 0.05, 0.04);
+  ramme(v, v.rund(skjerm.b + 0.24, skjerm.h + 0.2, 0.16), v.buet(skjerm.b, skjerm.h, true), 0.1, mork, skjerm.x, skjerm.y, 0.05, 0.04);
   v.glass(skjerm);
 
-  // Håndtaket: en halv ring som er strukket i bredden
-  const hank = v.legg(new T.TorusGeometry(1.1, 0.075, 14, 48, Math.PI), v.sortPlast, 0, 1.42, -0.6);
-  hank.scale.set(1.35, 0.42, 1);
+  // Håndtaket: matt plast med et metallfeste i hver ende
+  const hank = v.legg(new T.TorusGeometry(1.1, 0.085, 14, 48, Math.PI), mork, 0, 1.38, -0.55);
+  hank.scale.set(1.35, 0.36, 1);
+  for (const side of [-1, 1]) v.boks(0.26, 0.12, 0.3, metall, side * 1.485, 1.43, -0.55);
 
-  // Radioskala, bryter og rundt høyttalergitter
+  // Panelet til høyre: radioskala, bryter og høyttaler
   const px = 1.62;
-  v.plate(v.rund(0.78, 0.4, 0.06), 0.03, v.stoff('#2a1420'), px, 0.93, 0.06, 0.01);
-  v.tekst('88 92 96 104', px, 0.98, 0.115, 0.7, '#ffd062');
-  const viser = v.boks(0.02, 0.26, 0.02, v.stoff('#ff5a45', { emissive: '#ff3a1a', emissiveIntensity: 1 }), px, 0.92, 0.12);
-  const kanalbryter = bryter(v, px, 0.34, 0.07, 0.25, 'kanal');
-  v.klikk(v.sylinder(0.36, 0.36, 0.03, v.stoff('#2a1420'), px, -0.5, 0.09), 'lyd').rotation.x = Math.PI / 2;
-  for (let ring = 0; ring < 4; ring++) {
-    for (let i = 0; i < (ring ? ring * 7 : 1); i++) {
-      const a = (i / (ring * 7 || 1)) * Math.PI * 2;
-      v.kule(0.022, v.krom, px + Math.cos(a) * ring * 0.095, -0.5 + Math.sin(a) * ring * 0.095, 0.115);
+  v.plate(v.rund(0.94, 2.44, 0.08), 0.03, metall, px, -0.04, 0.035, 0.01);
+  v.plate(v.rund(0.8, 0.42, 0.04), 0.02, v.stoff('#14110f', { roughness: 0.25 }), px, 0.9, 0.07, 0.01);
+  v.tekst('88 92 96 104', px, 0.99, 0.115, 0.68, '#e8d9b0');
+  for (let i = 0; i < 17; i++) v.boks(0.008, i % 4 ? 0.05 : 0.09, 0.01, v.stoff('#e8d9b0'), px - 0.32 + i * 0.04, 0.84, 0.11);
+  const viser = v.boks(0.016, 0.2, 0.02, v.stoff('#e0572f', { emissive: '#e0572f', emissiveIntensity: 0.6 }), px, 0.83, 0.12);
+  const kanalbryter = bryter(v, px, 0.34, 0.09, 0.24, 'kanal');
+  // Høyttaleren: mange små, mørke hull i metallet. Trykk på den for lyd av/på.
+  v.klikk(v.sylinder(0.38, 0.38, 0.02, metall, px, -0.42, 0.08), 'lyd').rotation.x = Math.PI / 2;
+  for (let ring = 0; ring < 7; ring++) {
+    for (let i = 0; i < (ring ? ring * 6 : 1); i++) {
+      const a = (i / (ring * 6 || 1)) * Math.PI * 2;
+      const lite = v.sylinder(0.018, 0.018, 0.01, v.stoff('#0d0b0a'), px + Math.cos(a) * ring * 0.055, -0.42 + Math.sin(a) * ring * 0.055, 0.092);
+      lite.rotation.x = Math.PI / 2;
     }
   }
   const lampe = stromknapp(v, px - 0.12, -1.06, 0.1);
+
+  // Teleskopantenne: tynnere og tynnere ledd
+  const ant = v.gruppe(-1.7, 1.36, -1.0);
+  [0.03, 0.022, 0.014].forEach((r, i) => v.sylinder(r, r, 0.62, v.krom, 0, 0.3 + i * 0.6, 0, ant));
+  v.kule(0.035, v.krom, 0, 1.82, 0, ant);
 
   // Rund sløyfeantenne bak
   const slyng = v.legg(new T.TorusGeometry(0.42, 0.014, 8, 48), v.krom, 1.75, 1.9, -1.0);
@@ -265,9 +302,10 @@ function reise(v) {
     skjerm: { ...skjerm, z: skjerm.z + 0.03 },
     oppdater({ tid, paa, hakk, dult }) {
       lampe(paa);
-      viser.position.x = px + Math.sin(tid * 0.4) * 0.27; // leter etter Radio Sjøboden
+      viser.position.x = px + Math.sin(tid * 0.4) * 0.31; // leter etter Radio Sjøboden
       kanalbryter.rotation.z += (hakk - kanalbryter.rotation.z) * 0.15;
       slyng.rotation.y = Math.sin(tid * 14) * 0.3 * dult;
+      ant.rotation.z = 0.55 + Math.sin(tid * 15) * 0.1 * dult;
     },
   };
 }

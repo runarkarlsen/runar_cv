@@ -141,9 +141,9 @@ export const KANALER = [
     nr: 6,
     tv: 'lcd',
     tittel: 'Egen sjef',
-    tid: 'Fra 2004',
+    tid: '2004–2024',
     historie:
-      'Startet IT-systemer as sammen med en venn. Kunder fra første stund, overskudd og på det meste åtte ansatte.',
+      'Startet IT-systemer as sammen med en venn. Kunder fra første stund, overskudd og på det meste åtte ansatte. I januar 2024 solgte jeg meg ut.',
     linje: 'IT-systemer as, med kunder fra første stund',
     knapp: 'Neste bilde',
     lyd: 'boing',
@@ -151,16 +151,15 @@ export const KANALER = [
       // «logo» viser en gjennomsiktig logo på lys bakgrunn
       { type: 'logo', fil: 'logo-itsystemer.png', tekst: 'Eget firma!' },
       { fil: 'itstart.jpg', tekst: 'Første firmabil. Og nummer to.' },
-      { fil: 'oransje.jpg', tekst: 'Etter hvert kom det mer farge på bilene.' },
     ],
   },
   {
     nr: 7,
     tv: 'led',
     tittel: 'Aldri helt ferdig',
-    tid: 'Fra 2018',
+    tid: '2018–2024',
     historie:
-      'Ascentia as, der jeg laget reklamevideoer, firmaprofiler og nettsider. Jeg blir aldri helt fornøyd med kreative ting, og det passer dårlig med deadline. Til slutt solgte jeg meg ut.',
+      'Ascentia as, der jeg laget reklamevideoer, firmaprofiler og nettsider. Jeg blir aldri helt fornøyd med kreative ting, og det passer dårlig med deadline. I januar 2024 solgte jeg meg ut.',
     linje: 'Ascentia as: reklamefilm, profil og nettsider',
     knapp: 'Neste bilde',
     lyd: 'glid',

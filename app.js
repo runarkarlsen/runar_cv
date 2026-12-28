@@ -43,10 +43,11 @@ const vanligBilde = (b, bredde) =>
   `<image href="bilder/${b.fil}" width="${bredde}" height="300" preserveAspectRatio="xMidYMid slice"/>`;
 
 // En logo midt på lys bakgrunn. Logoen er gjennomsiktig, så bakgrunnen synes.
+// Begge logoene får samme høyde, så de blir like store på kanal 6 og 7.
 const logo = (b, bredde) => `
   <defs><radialGradient id="lys"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#ffd98a"/></radialGradient></defs>
   <rect width="${bredde}" height="300" fill="url(#lys)"/>
-  <image href="bilder/${b.fil}" x="${bredde * 0.16}" y="60" width="${bredde * 0.68}" height="150"/>`;
+  <image href="bilder/${b.fil}" x="0" y="${140 - bredde * 0.06}" width="${bredde}" height="${bredde * 0.12}"/>`;
 
 // Portrettet på kanal 0, med solstråler som snurrer sakte.
 const portrett = (b, bredde) => {

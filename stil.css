@@ -123,8 +123,10 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; }
 .fakta ul { list-style: none; margin: 28px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
 .fakta li { background: var(--lys); border-radius: 20px; padding: 22px; }
 .fakta b { display: block; font: 400 22px/1.15 "Bowlby One", Impact, sans-serif; color: var(--rodtekst); margin-bottom: 10px; }
-.logoer { display: grid; gap: 14px; margin-top: 18px; max-width: 170px; }
-.logoer img { width: 100%; height: auto; display: block; }
+/* Begge logofilene er 150 punkter høye, og symbolene i dem er like store.
+   Derfor blir logoene like store når de får samme høyde her. */
+.logoer { display: grid; gap: 14px; margin-top: 18px; }
+.logoer img { height: 29px; width: auto; max-width: 100%; display: block; }
 .lastned { display: inline-flex; align-items: center; min-height: 54px; margin-top: 24px; padding: 8px 26px; border-radius: 14px; background: var(--plomme); color: var(--lys); font-weight: 800; font-size: 19px; text-decoration: none; }
 .lastned:hover { background: #54283f; }
 @media (max-width: 960px) { .fakta ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
