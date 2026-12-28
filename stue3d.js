@@ -1,0 +1,825 @@
+/* ==========================================================================
+   STUE3D.JS – STUA I 3D
+   ==========================================================================
+   Bruker three.js, et ferdig bibliotek for 3D i nettleseren.
+
+   Innhold:
+     1. Lerret, kamera og scene
+     2. Verktøykassa som bygger former
+     3. Lys
+     4. Rommet: tapeter, gulv, lampe, planter og bilder på veggen
+     5. TV-ene: hentes fra tver.js og byttes når kanalen skifter
+     6. Popkornet når siden åpner
+     7. Plassering: legger TV-bildet nøyaktig bak hullet i 3D-TV-en
+     8. Mus og berøring
+     9. Tegningen, som gjentas opptil 60 ganger i sekundet
+
+   VIL DU ENDRE NOE?
+     Farger på tapet:     TAPETER i del 4.
+     Bilder på veggen:    VEGGBILDER i del 4.
+     Hvordan TV-ene ser ut: tver.js.
+   ========================================================================== */
+
+import * as T from './three.module.min.js';
+import { EPOKER } from './tver.js';
+
+const VEGGBILDER = [
+  // [bilde i mappa bilder, x, y, bredde, høyde, hvor skjevt det henger]
+  ['voss.jpg', -4.55, 1.75, 1.25, 0.95, 0.05],
+  ['stjernehopp.jpg', -6.05, 1.3, 1.15, 0.88, -0.04],
+  ['tog2.jpg', -4.75, 0.45, 1.05, 0.8, -0.03],
+  ['svane.jpg', 6.6, 2.6, 1.2, 0.9, 0.04],
+  ['gull.jpg', 8.1, 2.1, 1.1, 0.84, -0.05],
+];
+
+const GULV = -2.42; // høyden på gulvet
+const POPKORN = 54; // antall popkorn når siden åpner. Sett til 0 for å slå av.
+
+/* «app» er forbindelsen til app.js: hvilken kanal som vises, om TV-en er på osv. */
+export async function startStue(app) {
+  const hent = (id) => document.getElementById(id);
+  const stue = document.querySelector('.stue');
+  const plass = document.querySelector('.tv'); // ruta der TV-en skal stå
+  const skjerm = hent('skjerm'); // HTML-skjermen med bildet
+
+  /* ---------- 1. LERRET, KAMERA OG SCENE ---------- */
+
+  const lerret = document.createElement('canvas');
+  lerret.className = 'rom3d';
+  lerret.setAttribute('aria-hidden', 'true');
+
+  const maler = new T.WebGLRenderer({ canvas: lerret, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  maler.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
+  maler.shadowMap.enabled = true;
+  maler.shadowMap.type = T.PCFSoftShadowMap;
+  maler.toneMapping = T.ACESFilmicToneMapping; // mykere overgang mellom lys og mørke
+  maler.toneMappingExposure = 1.1;
+  maler.setClearColor(0, 0);
+
+  // Vent på skriftene, ellers blir teksten på TV-ene feil.
+  await Promise.all(['40px "Bowlby One"', '40px VT323'].map((f) => document.fonts.load(f).catch(() => {})));
+
+  const scene = new T.Scene();
+  const kamera = new T.PerspectiveCamera(30, 1, 0.1, 80);
+
+  /* ---------- 2. VERKTØYKASSA ---------- */
+
+  // Lager en overflate: farge, ruhet (roughness) og metall (metalness).
+  const stoff = (farge, valg = {}) => new T.MeshStandardMaterial({ color: farge, roughness: 0.75, ...valg });
+  const lakk = (farge) => new T.MeshPhysicalMaterial({ color: farge, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1 });
+
+  // Lager et bilde ved å tegne på et lite lerret. Brukes til tapet, gulv og skilt.
+  const tegnet = (b, h, tegn, gjenta) => {
+    const c = document.createElement('canvas');
+    c.width = b;
+    c.height = h;
+    tegn(c.getContext('2d'), b, h);
+    const t = new T.CanvasTexture(c);
+    t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = 8;
+    if (gjenta) {
+      t.wrapS = t.wrapT = T.RepeatWrapping;
+      t.repeat.set(...gjenta);
+    }
+    return t;
+  };
+
+  // «tvNaa» er TV-en som bygges akkurat nå. Former havner der hvis ikke annet er sagt.
+  let tvNaa = scene;
+  const klikkbare = [];
+
+  const legg = (form, overflate, x = 0, y = 0, z = 0, forelder = tvNaa) => {
+    const ting = new T.Mesh(form, overflate);
+    ting.position.set(x, y, z);
+    ting.castShadow = ting.receiveShadow = true;
+    forelder.add(ting);
+    return ting;
+  };
+  const boks = (b, h, d, s, x, y, z, f) => legg(new T.BoxGeometry(b, h, d), s, x, y, z, f);
+  const kule = (r, s, x, y, z, f) => legg(new T.SphereGeometry(r, 20, 14), s, x, y, z, f);
+  const sylinder = (topp, bunn, h, s, x, y, z, f) => legg(new T.CylinderGeometry(topp, bunn, h, 40), s, x, y, z, f);
+  const gruppe = (x, y, z, forelder = tvNaa) => {
+    const g = new T.Group();
+    g.position.set(x, y, z);
+    forelder.add(g);
+    return g;
+  };
+
+  // Firkant med runde hjørner. somHull = true når den skal være et hull i en annen form.
+  const rund = (b, h, r, somHull = false, dx = 0, dy = 0) => {
+    const f = somHull ? new T.Path() : new T.Shape();
+    const x = b / 2;
+    const y = h / 2;
+    f.moveTo(dx - x + r, dy - y);
+    f.lineTo(dx + x - r, dy - y);
+    f.quadraticCurveTo(dx + x, dy - y, dx + x, dy - y + r);
+    f.lineTo(dx + x, dy + y - r);
+    f.quadraticCurveTo(dx + x, dy + y, dx + x - r, dy + y);
+    f.lineTo(dx - x + r, dy + y);
+    f.quadraticCurveTo(dx - x, dy + y, dx - x, dy + y - r);
+    f.lineTo(dx - x, dy - y + r);
+    f.quadraticCurveTo(dx - x, dy - y, dx - x + r, dy - y);
+    return f;
+  };
+
+  // Den buede formen på gamle bilderør. Høyere tall for «n» gir firkantet form.
+  const buet = (b, h, somHull = false, n = 4.6, dx = 0, dy = 0) => {
+    const f = somHull ? new T.Path() : new T.Shape();
+    for (let i = 0; i <= 96; i++) {
+      const a = (i / 96) * Math.PI * 2;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      const x = dx + (Math.sign(c) * Math.abs(c) ** (2 / n) * b) / 2;
+      const y = dy + (Math.sign(s) * Math.abs(s) ** (2 / n) * h) / 2;
+      if (i) f.lineTo(x, y);
+      else f.moveTo(x, y);
+    }
+    return f;
+  };
+
+  // Gir en flat form tykkelse og avrundede kanter.
+  const plate = (form, dybde, s, x, y, z, kant = 0.05) =>
+    legg(
+      new T.ExtrudeGeometry(form, { depth: dybde, bevelThickness: kant, bevelSize: kant, bevelOffset: -kant, bevelSegments: 4, curveSegments: 16 }),
+      s, x, y, z,
+    );
+
+  // Gjør en ting trykkbar. Navnet avgjør hva som skjer (se del 8).
+  const klikk = (ting, navn) => {
+    ting.userData.navn = navn;
+    klikkbare.push(ting);
+    return ting;
+  };
+
+  // Hullet: «maler» helt gjennomsiktig, slik at HTML-skjermen bak synes.
+  const hull = (form, x, y, z) => {
+    const h = new T.Mesh(
+      new T.ShapeGeometry(form),
+      new T.MeshBasicMaterial({ color: 0, opacity: 0, transparent: true, blending: T.NoBlending, toneMapped: false }),
+    );
+    h.position.set(x, y, z);
+    h.renderOrder = 1;
+    tvNaa.add(h);
+    klikk(h, 'skjerm');
+  };
+
+  // Et skilt der vi tegner selv, og en enklere variant med bare tekst.
+  const skilt = (b, h, pb, ph, x, y, z, tegn) => {
+    const s = new T.Mesh(new T.PlaneGeometry(b, h), new T.MeshStandardMaterial({ map: tegnet(pb, ph, tegn), transparent: true, roughness: 0.5 }));
+    s.position.set(x, y, z);
+    tvNaa.add(s);
+  };
+  const tekst = (ord, x, y, z, bredde, farge) =>
+    skilt(bredde, bredde * 0.16, 1000, 160, x, y, z, (c, w, h) => {
+      c.fillStyle = farge;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.font = `${Math.min(110, 1300 / ord.length)}px "Bowlby One"`;
+      c.fillText(ord, w / 2, h / 2);
+    });
+
+  // Glasset på gamle TV-er. Dette er en «shader», et lite program som kjører på
+  // skjermkortet. Det tegner speilbildet av et vindu og en lampe i det buede glasset.
+  const glassStoff = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.CustomBlending,
+    blendSrc: T.OneFactor,
+    blendDst: T.OneFactor,
+    blendSrcAlpha: T.ZeroFactor,
+    blendDstAlpha: T.OneFactor,
+    uniforms: { styrke: { value: 1 }, blink: { value: 0 } },
+    vertexShader: `
+      varying vec3 n, v; varying vec2 u;
+      void main() {
+        u = uv;
+        n = normalize(mat3(modelMatrix) * normal);
+        vec4 w = modelMatrix * vec4(position, 1.);
+        v = normalize(w.xyz - cameraPosition);
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `
+      varying vec3 n, v; varying vec2 u; uniform float styrke, blink;
+      float rute(vec2 p, vec2 b, float e) { vec2 d = abs(p) - b; return 1. - smoothstep(-e, e, max(d.x, d.y)); }
+      void main() {
+        vec3 N = normalize(n), R = reflect(v, N);
+        vec2 p = R.xy / max(.18, R.z), vp = p - vec2(-.72, .52), lp = p - vec2(.75, .3);
+        float vindu = rute(vp, vec2(.34, .36), .02) * (1. - rute(vp, vec2(.018, .5), .006)) * (1. - rute(vp, vec2(.5, .018), .006));
+        float lampe = exp(-dot(lp, lp) * 26.);
+        float kant = pow(1. - max(dot(-v, N), 0.), 3.);
+        vec3 c = vec3(.95, .97, 1.) * vindu * .2 + vec3(1., .66, .3) * lampe * .42 + vec3(.5, .55, .7) * kant * .5;
+        c += vec3(.8, .95, 1.) * blink * exp(-pow((u.y - .5) * mix(60., 2., blink), 2.)); /* hvitt blink ved kanalbytte */
+        gl_FragColor = vec4(c * styrke, 0.);
+      }`,
+  });
+  // Buet glass foran en gammel skjerm. «bul» er hvor mye det buler ut.
+  const glass = (s, bul = 0.13) => {
+    const form = new T.PlaneGeometry(s.b, s.h, 40, 30);
+    const p = form.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const a = p.getX(i) / (s.b / 2);
+      const b = p.getY(i) / (s.h / 2);
+      p.setZ(i, bul * (1 - a * a * 0.62) * (1 - b * b * 0.62));
+    }
+    form.computeVertexNormals();
+    const g = new T.Mesh(form, glassStoff);
+    g.position.set(s.x, s.y, s.z - 0.03);
+    g.renderOrder = 3;
+    tvNaa.add(g);
+  };
+  // Flate skjermer får bare det hvite blinket ved kanalbytte, og litt skinn i kantene.
+  const gjenskinn = (s) => glass({ ...s, z: s.z + 0.032 }, 0.012);
+
+  // En myk, rund lysflekk. Brukes til lyset bak OLED-TV-en.
+  const mykFlekk = () =>
+    tegnet(256, 256, (c) => {
+      const g = c.createRadialGradient(128, 128, 20, 128, 128, 128);
+      g.addColorStop(0, '#fff');
+      g.addColorStop(0.45, '#888');
+      g.addColorStop(1, '#000');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 256, 256);
+    });
+
+  // Treverk med årer og kvister
+  const arer = tegnet(1024, 512, (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#9a5426');
+    g.addColorStop(0.5, '#7f3f18');
+    g.addColorStop(1, '#8f4b20');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 150; i++) {
+      const y = (i * h) / 150;
+      c.strokeStyle = i % 3 ? 'rgba(48,16,4,.22)' : 'rgba(240,150,80,.16)';
+      c.lineWidth = 0.6 + ((i * 7) % 5) * 0.5;
+      c.beginPath();
+      c.moveTo(0, y);
+      for (let x = 0; x <= w; x += 24) c.lineTo(x, y + Math.sin(x * 0.006 + i * 0.05) * 9 + Math.sin(x * 0.017 + i * 0.31) * 3);
+      c.stroke();
+    }
+  }, [0.24, 0.33]);
+
+  const treverk = new T.MeshPhysicalMaterial({ map: arer, roughness: 0.46, clearcoat: 0.75, clearcoatRoughness: 0.16 });
+  const krom = stoff('#e8e2d6', { metalness: 1, roughness: 0.2 });
+  const gull = stoff('#e0a84a', { metalness: 1, roughness: 0.28 });
+  const sortPlast = lakk('#1b1216');
+
+  /* ---------- 3. LYS ---------- */
+
+  // Et usynlig rom med lysende flater. Gir speilinger i metall og lakk.
+  {
+    const rom = new T.Scene();
+    rom.background = new T.Color('#3a2430');
+    const lysflate = (farge, styrke, b, h, x, y, z) => {
+      const f = new T.Mesh(new T.BoxGeometry(b, h, 0.1), new T.MeshBasicMaterial({ color: new T.Color(farge).multiplyScalar(styrke) }));
+      f.position.set(x, y, z);
+      f.lookAt(0, 0, 0);
+      rom.add(f);
+    };
+    lysflate('#fff1d8', 7, 3, 4, -6, 4, 5);
+    lysflate('#ffb35c', 5, 2, 2, 6, 2, 4);
+    lysflate('#9fd8ff', 3, 4, 2, 2, 6, -2);
+    lysflate('#ff9a5c', 1.4, 9, 2, 0, -5, 3);
+    scene.environment = new T.PMREMGenerator(maler).fromScene(rom, 0.035).texture;
+    scene.environmentIntensity = 0.42;
+  }
+  const romlys = new T.HemisphereLight('#ffe9c8', '#6a2f3a', 0.95); // jevnt lys overalt
+  scene.add(romlys);
+  const taklys = new T.SpotLight('#ffe0b0', 190, 30, 0.62, 0.7, 1.7); // lager skyggene
+  taklys.position.set(-5.5, 7.5, 8.5);
+  taklys.target.position.set(0.4, -0.6, -0.6);
+  taklys.castShadow = true;
+  taklys.shadow.mapSize.set(2048, 2048);
+  taklys.shadow.bias = -0.0006;
+  taklys.shadow.normalBias = 0.02;
+  taklys.shadow.radius = 5;
+  scene.add(taklys, taklys.target);
+  const lampelys = new T.PointLight('#ff9a4a', 14, 9, 1.8);
+  const skjermlys = new T.PointLight('#7fd8ff', 16, 9, 1.6);
+  skjermlys.position.set(-0.5, -0.1, 1.7);
+  scene.add(lampelys, skjermlys);
+
+  /* ---------- 4. ROMMET ---------- */
+
+  const rom = gruppe(0, 0, 0, scene);
+
+  // Litt korn, så flatene ikke ser ut som plast
+  const korn = (c, w, h, antall = 4000) => {
+    c.globalAlpha = 0.05;
+    for (let i = 0; i < antall; i++) {
+      c.fillStyle = i % 2 ? '#000' : '#fff';
+      c.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    }
+    c.globalAlpha = 1;
+  };
+
+  // Ett tapet for hver tid. Hvert tapet er en firkant på 512 x 512 som gjentas.
+  const TAPETER = {
+    // 60- og 70-tallet: store sirkler
+    sirkler: () => tegnet(512, 512, (c, w) => {
+      c.fillStyle = '#f3ac1f';
+      c.fillRect(0, 0, w, w);
+      const sirkel = (x, y, r, f) => {
+        c.fillStyle = f;
+        c.beginPath();
+        c.arc(x, y, r, 0, 7);
+        c.fill();
+      };
+      for (const [x, y] of [[128, 128], [384, 128], [128, 384], [384, 384]]) {
+        sirkel(x, y, 126, '#e88a12');
+        sirkel(x, y, 94, '#ffd062');
+        sirkel(x, y, 60, '#d9661a');
+        sirkel(x, y, 28, '#ffe6a6');
+      }
+      korn(c, w, w);
+    }, [22, 6.5]),
+    // Tidlig 80-tall: brune og beige striper
+    striper: () => tegnet(512, 512, (c, w) => {
+      ['#d9b48a', '#b9834f', '#e8cfa8', '#8d5a34', '#e8cfa8', '#c79562', '#d9b48a', '#a56f42'].forEach((f, i) => {
+        c.fillStyle = f;
+        c.fillRect(i * 64, 0, 64, w);
+      });
+      korn(c, w, w);
+    }, [15, 4]),
+    // Sent 80-tall: lyst med små fargeklatter
+    pastell: () => tegnet(512, 512, (c, w) => {
+      c.fillStyle = '#f3dfe0';
+      c.fillRect(0, 0, w, w);
+      const farger = ['#4fb8b0', '#ef7f9c', '#f2b84b', '#7a86d6'];
+      for (let i = 0; i < 22; i++) {
+        c.save();
+        c.translate((i * 197) % 480 + 16, (i * 131) % 480 + 16);
+        c.rotate(i * 1.3);
+        c.strokeStyle = c.fillStyle = farger[i % 4];
+        c.lineWidth = 9;
+        if (i % 3 === 0) {
+          c.beginPath();
+          c.moveTo(-22, 0);
+          c.lineTo(-8, -12);
+          c.lineTo(8, 8);
+          c.lineTo(22, -6);
+          c.stroke();
+        } else if (i % 3 === 1) c.fillRect(-9, -9, 18, 18);
+        else {
+          c.beginPath();
+          c.arc(0, 0, 10, 0, 7);
+          c.fill();
+        }
+        c.restore();
+      }
+    }, [13, 3.8]),
+    // 90-tallet: svampmalt vegg
+    svamp: () => tegnet(512, 512, (c, w) => {
+      c.fillStyle = '#8fb3a8';
+      c.fillRect(0, 0, w, w);
+      for (let i = 0; i < 900; i++) {
+        c.globalAlpha = 0.12;
+        c.fillStyle = i % 2 ? '#c9dcd2' : '#6d9488';
+        c.beginPath();
+        c.arc(Math.random() * w, Math.random() * w, 6 + Math.random() * 16, 0, 7);
+        c.fill();
+      }
+      c.globalAlpha = 1;
+    }, [9, 2.7]),
+    // 2000-tallet: rolig malt vegg
+    rolig: () => tegnet(256, 256, (c, w) => {
+      c.fillStyle = '#c9c0ae';
+      c.fillRect(0, 0, w, w);
+      korn(c, w, w, 2500);
+    }, [12, 3.5]),
+    // I dag: mørke trespiler
+    spiler: () => tegnet(512, 512, (c, w) => {
+      c.fillStyle = '#17130f';
+      c.fillRect(0, 0, w, w);
+      for (let i = 0; i < 8; i++) {
+        const g = c.createLinearGradient(i * 64, 0, i * 64 + 44, 0);
+        g.addColorStop(0, '#5e4531');
+        g.addColorStop(0.5, '#86654a');
+        g.addColorStop(1, '#4c3727');
+        c.fillStyle = g;
+        c.fillRect(i * 64, 0, 44, w);
+      }
+      korn(c, w, w);
+    }, [16, 3]),
+    // Framtiden: mørkt rom med lysende rutenett
+    framtid: () => tegnet(512, 512, (c, w) => {
+      c.fillStyle = '#141433';
+      c.fillRect(0, 0, w, w);
+      c.strokeStyle = '#3b4fb8';
+      c.lineWidth = 3;
+      for (let i = 0; i <= 4; i++) {
+        c.beginPath();
+        c.moveTo(i * 128, 0);
+        c.lineTo(i * 128, w);
+        c.moveTo(0, i * 128);
+        c.lineTo(w, i * 128);
+        c.stroke();
+      }
+      c.fillStyle = '#9adfff';
+      for (let i = 0; i < 9; i++) c.fillRect(((i * 3) % 4) * 128 - 4, ((i * 5) % 4) * 128 - 4, 9, 9);
+    }, [14, 4]),
+  };
+  const ferdigeTapeter = {}; // tapetene lages første gang de trengs
+  const veggstoff = stoff('#cccccc', { roughness: 0.95 });
+  const settTapet = (navn) => {
+    veggstoff.map = ferdigeTapeter[navn] = ferdigeTapeter[navn] || TAPETER[navn]();
+    veggstoff.needsUpdate = true;
+  };
+  legg(new T.PlaneGeometry(44, 13), veggstoff, 0, 3.4, -2.75, rom);
+  boks(44, 0.42, 0.12, stoff('#fff1cf'), 0, GULV + 0.2, -2.68, rom); // gulvlist
+
+  // Parkett
+  const parkett = tegnet(1024, 1024, (c) => {
+    for (let i = 0; i < 8; i++) {
+      for (let j = -1; j < 4; j++) {
+        const x = j * 340 + (i % 2) * 170;
+        c.fillStyle = `hsl(${[22, 18, 26, 20][(i * 3 + j + 4) % 4]} 48% ${27 + ((i * 7 + j * 5 + 20) % 5) * 2.3}%)`;
+        c.fillRect(x, i * 128, 338, 126);
+      }
+    }
+  }, [8.5, 3]);
+  const gulv = legg(new T.PlaneGeometry(44, 13), stoff('#fff', { map: parkett, roughness: 0.42 }), 0, GULV, 3.6, rom);
+  gulv.rotation.x = -Math.PI / 2;
+
+  // Rundt teppe med ringer
+  const teppebilde = tegnet(512, 512, (c, w) => {
+    ['#d8321f', '#ff7a2a', '#fff1cf', '#2bb3aa', '#35102a', '#f3ac1f'].forEach((f, i) => {
+      c.fillStyle = f;
+      c.beginPath();
+      c.arc(w / 2, w / 2, w / 2 - i * 42, 0, 7);
+      c.fill();
+    });
+    korn(c, w, w, 9000);
+  });
+  sylinder(3.5, 3.5, 0.05, stoff('#fff', { roughness: 1, map: teppebilde }), 0, GULV + 0.03, 1.2, rom).scale.z = 0.62;
+
+  // Stålampa. Trykk på skjermen for å slå den av og på.
+  const lampe = gruppe(-3.45, GULV, -1.2, rom);
+  sylinder(0.36, 0.4, 0.07, gull, 0, 0.04, 0, lampe);
+  sylinder(0.03, 0.03, 3.7, gull, 0, 1.9, 0, lampe);
+  const lampeskjerm = legg(
+    new T.CylinderGeometry(0.42, 0.72, 0.8, 40, 1, true),
+    stoff('#ff7a2a', { emissive: '#ff6a1a', side: T.DoubleSide, roughness: 0.9 }),
+    0, 3.95, 0, lampe,
+  );
+  lampeskjerm.castShadow = false;
+  klikk(lampeskjerm, 'lampe');
+  lampelys.position.set(-3.45, GULV + 3.9, -1.1);
+
+  // Potteplanter
+  const blader = [];
+  const plante = (x, z, hoyde) => {
+    const g = gruppe(x, GULV, z, rom);
+    sylinder(0.42, 0.3, 0.62, stoff('#fff1cf'), 0, 0.32, 0, g);
+    const blad = new T.Shape();
+    blad.bezierCurveTo(0.5, 0.1, 0.5, 0.7, 0, 1.05);
+    blad.bezierCurveTo(-0.5, 0.7, -0.5, 0.1, 0, 0);
+    const form = new T.ShapeGeometry(blad, 10);
+    for (let i = 0; i < 13; i++) {
+      const lengde = hoyde * (0.45 + ((i * 5) % 7) / 9);
+      const retning = gruppe(0, 0.6, 0, g);
+      retning.rotation.y = i * 2.4;
+      const stilk = gruppe(0, 0, 0, retning);
+      stilk.rotation.x = 0.25 + ((i * 3) % 5) * 0.13;
+      sylinder(0.014, 0.02, lengde, stoff('#3f7a35'), 0, lengde / 2, 0, stilk);
+      const b = legg(form, stoff(['#2f7d3e', '#3f9a4a', '#256b38'][i % 3], { side: T.DoubleSide, roughness: 0.55 }), 0, lengde, 0, stilk);
+      b.rotation.x = 0.8;
+      b.scale.setScalar(0.62 + (i % 4) * 0.1);
+      blader.push({ stilk, hvile: stilk.rotation.x, i });
+    }
+  };
+  plante(-5.1, -1.5, 1.7);
+  plante(6.6, -1.6, 2.2);
+
+  // Innrammede bilder på veggen
+  const bildelaster = new T.TextureLoader();
+  VEGGBILDER.forEach(([fil, x, y, b, h, skjev]) => {
+    const g = gruppe(x, y, -2.66, rom);
+    g.rotation.z = skjev;
+    boks(b + 0.18, h + 0.18, 0.07, treverk, 0, 0, 0, g);
+    boks(b + 0.08, h + 0.08, 0.075, stoff('#fff6e2'), 0, 0, 0.002, g);
+    bildelaster.load(`bilder/${fil}`, (t) => {
+      t.colorSpace = T.SRGBColorSpace;
+      legg(new T.PlaneGeometry(b, h), stoff('#fff', { map: t, roughness: 0.4 }), 0, 0, 0.045, g);
+    });
+  });
+
+  // Diskokule til den hemmelige kanalen
+  const disko = gruppe(2.6, 7.5, 0.3, scene);
+  legg(
+    new T.IcosahedronGeometry(0.46, 4),
+    new T.MeshStandardMaterial({ color: '#fff', metalness: 0.8, roughness: 0.22, flatShading: true, envMapIntensity: 4, emissive: '#8fa3b8', emissiveIntensity: 0.22 }),
+    0, 0, 0, disko,
+  );
+  sylinder(0.012, 0.012, 6, krom, 0, 3.4, 0, disko);
+
+  /* ---------- 5. TV-ENE ---------- */
+
+  // Verktøykassa som tver.js får bruke
+  const verktoy = {
+    T, GULV, stoff, lakk, legg, boks, kule, sylinder, gruppe, plate, rund, buet, klikk, hull, skilt, tekst, glass, gjenskinn, mykFlekk,
+    treverk, krom, gull, sortPlast,
+    rundHullFlyttet: (s, n) => buet(s.b, s.h, true, n, s.x, s.y),
+    get tv() { return tvNaa; },
+  };
+
+  const ferdigeTver = {}; // hver TV bygges første gang den trengs
+  let tv; // TV-en som vises nå: { gruppe, skjerm, oppdater, epoke, ... }
+
+  function visTv(navn) {
+    if (tv && tv.navn === navn) return;
+    if (tv) tv.gruppe.visible = false;
+    if (!ferdigeTver[navn]) {
+      const g = new T.Group();
+      scene.add(g);
+      tvNaa = g; // alt som bygges nå, havner i denne gruppa
+      const deler = EPOKER[navn].bygg(verktoy);
+      tvNaa = scene;
+      ferdigeTver[navn] = { navn, gruppe: g, epoke: EPOKER[navn], ...deler };
+    }
+    tv = ferdigeTver[navn];
+    tv.gruppe.visible = true;
+    settTapet(tv.epoke.tapet);
+
+    // Brede TV-er trenger bredere HTML-skjerm. Høyden er alltid 600.
+    skjermBredde = Math.round((600 * tv.skjerm.b) / tv.skjerm.h);
+    skjerm.style.width = `${skjermBredde}px`;
+    // Hjørnene på hullet, med bitte litt ekstra så det ikke blir glipper
+    const { x, y, z, b, h } = tv.skjerm;
+    hjorner = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([sx, sy]) => new T.Vector3(x + sx * (b / 2 + 0.01), y + sy * (h / 2 + 0.01), z));
+  }
+  let skjermBredde = 800;
+  let hjorner = [];
+
+  /* ---------- 6. POPKORNET ---------- */
+
+  const popkorn = [];
+  function kastPopkorn(antall) {
+    if (app.rolig) return;
+    const form = new T.SphereGeometry(0.06, 10, 8);
+    const lyst = stoff('#fff1cf', { roughness: 0.45 });
+    const gult = stoff('#ffd062', { roughness: 0.45 });
+    for (let i = 0; i < antall; i++) {
+      const g = gruppe((Math.random() - 0.5) * 1.9, (Math.random() - 0.5) * 1.2, 0.3, scene);
+      // Fire små kuler klumpet sammen ser ut som et popkorn
+      [[0.04, 0, 0, lyst], [-0.04, 0.02, 0.02, lyst], [0, 0.05, -0.03, gult], [0, -0.03, 0.04, lyst]].forEach(([x, y, z, s]) => legg(form, s, x, y, z, g));
+      g.scale.setScalar(0.01);
+      g.visible = false;
+      popkorn.push({
+        g,
+        vent: i * 0.035,
+        alder: 0,
+        fart: new T.Vector3((Math.random() - 0.5) * 4.4, 1.4 + Math.random() * 3.2, 2.2 + Math.random() * 3.4),
+        spinn: Math.random() * 8 - 4,
+      });
+    }
+  }
+  function flyttPopkorn(d) {
+    for (let i = popkorn.length - 1; i >= 0; i--) {
+      const p = popkorn[i];
+      if ((p.vent -= d) > 0) continue;
+      p.g.visible = true;
+      p.alder += d;
+      p.fart.y -= 6.4 * d; // tyngdekraften
+      p.g.position.addScaledVector(p.fart, d);
+      if (p.g.position.y < GULV + 0.12 && p.fart.y < 0) {
+        p.g.position.y = GULV + 0.12; // spretter litt på gulvet
+        p.fart.multiplyScalar(0.7);
+        p.fart.y *= -0.5;
+      }
+      p.g.rotation.x += p.spinn * d;
+      p.g.rotation.z += p.spinn * d;
+      p.g.scale.setScalar(Math.max(0.001, Math.min(1, p.alder * 4.5) * Math.min(1, Math.max(0, (4.6 - p.alder) * 2.2))));
+      if (p.alder > 4.6) {
+        scene.remove(p.g);
+        popkorn.splice(i, 1);
+      }
+    }
+  }
+
+  /* ---------- 7. PLASSERING ---------- */
+
+  const AVSTAND = 10.2; // fra kameraet til TV-en
+  let bredde = 1, hoyde = 1; // størrelsen på 3D-bildet
+  let midtX = 0, midtY = 0, plassBredde = 1; // hvor på siden TV-en skal stå
+
+  // Måler siden på nytt når vinduet endrer størrelse.
+  const mal = () => {
+    const s = stue.getBoundingClientRect();
+    const p = plass.getBoundingClientRect();
+    bredde = Math.round(s.width);
+    hoyde = Math.round(innerWidth <= 860 ? p.bottom - s.top + 26 : s.height); // på mobil stopper stua under TV-en
+    midtX = p.left - s.left + p.width / 2;
+    midtY = p.top - s.top + p.height * 0.575;
+    plassBredde = p.width;
+    lerret.style.width = `${bredde}px`;
+    lerret.style.height = `${hoyde}px`;
+    maler.setSize(bredde, hoyde, false);
+  };
+
+  // Stiller kameraet slik at TV-en fyller plassen sin.
+  const stillKamera = () => {
+    kamera.fov = (2 * Math.atan((5 * hoyde) / (2 * AVSTAND * plassBredde)) * 180) / Math.PI;
+    kamera.aspect = bredde / hoyde;
+    kamera.setViewOffset(bredde, hoyde, bredde / 2 - midtX, hoyde / 2 - midtY, bredde, hoyde);
+    kamera.updateProjectionMatrix();
+  };
+
+  // Vrir HTML-skjermen så den passer nøyaktig bak hullet. Vi regner ut hvor de
+  // fire hjørnene havner på siden, og lager en CSS-transform som treffer dem.
+  const punkt = new T.Vector3();
+  const leggSkjerm = () => {
+    const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = hjorner.map((hj) => {
+      punkt.copy(hj).applyMatrix4(tv.gruppe.matrixWorld).project(kamera);
+      return [((punkt.x + 1) / 2) * bredde, ((1 - punkt.y) / 2) * hoyde];
+    });
+    const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+    const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+    const n = dx1 * dy2 - dx2 * dy1;
+    const g = (dx3 * dy2 - dx2 * dy3) / n;
+    const h = (dx1 * dy3 - dx3 * dy1) / n;
+    const a = x1 - x0 + g * x1, b = x3 - x0 + h * x3;
+    const d = y1 - y0 + g * y1, e = y3 - y0 + h * y3;
+    const W = skjermBredde, H = 600;
+    skjerm.style.transform = `matrix3d(${a / W},${d / W},0,${g / W},${b / H},${e / H},0,${h / H},0,0,1,0,${x0},${y0},0,1)`;
+  };
+
+  /* ---------- 8. MUS OG BERØRING ---------- */
+
+  let musX = 0, musY = 0, harMus = false; // musas plass, fra -1 til 1
+  let folgerFinger = 0; // sekunder igjen som kameraet følger fingeren
+  let trykk = null;
+  let lampePaa = true;
+  const strale = new T.Raycaster();
+  const peker = new T.Vector2();
+
+  // Sender en tenkt stråle fra kameraet gjennom musepekeren, og ser hva den treffer.
+  const treff = (e) => {
+    const r = lerret.getBoundingClientRect();
+    peker.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
+    strale.setFromCamera(peker, kamera);
+    const synlige = klikkbare.filter((k) => {
+      for (let f = k; f; f = f.parent) if (!f.visible) return false;
+      return true;
+    });
+    return strale.intersectObjects(synlige, false)[0]?.object.userData.navn || '';
+  };
+
+  addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') {
+      harMus = true;
+      musX = (e.clientX / innerWidth) * 2 - 1;
+      musY = (e.clientY / innerHeight) * 2 - 1;
+      if (e.target === lerret) lerret.style.cursor = treff(e) ? 'pointer' : '';
+    } else if (trykk) {
+      musX = Math.max(-1, Math.min(1, trykk.musX + (e.clientX - trykk.x) / 160));
+      folgerFinger = 2.5;
+    }
+  }, { passive: true });
+
+  lerret.onpointerdown = (e) => (trykk = { x: e.clientX, y: e.clientY, navn: treff(e), musX });
+  lerret.onpointercancel = () => (trykk = null);
+  lerret.onpointerup = (e) => {
+    if (!trykk) return;
+    const dx = e.clientX - trykk.x;
+    const dy = e.clientY - trykk.y;
+    const { navn } = trykk;
+    trykk = null;
+    if (navn === 'skjerm' && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) return app.steg(dx < 0 ? 1 : -1); // sveip
+    if (Math.hypot(dx, dy) > 12) return; // dro i stedet for å trykke
+    if (navn === 'skjerm') app.nesteBilde();
+    if (navn === 'kanal') app.steg(1);
+    if (navn === 'lyd') app.byttLyd();
+    if (navn === 'strom') app.byttStrom();
+    if (navn === 'lampe') {
+      lampePaa = !lampePaa;
+      app.spillEffekt(lampePaa ? 'hopp' : 'glid');
+    }
+  };
+
+  /* ---------- 9. TEGNINGEN ---------- */
+
+  let dult = 0; // hvor mye TV-en rister, minker av seg selv
+  let blink = 0; // hvitt blink på skjermen
+  let hakk = 0; // hvor langt kanalbryteren er vridd
+
+  // app.js kaller disse når noe skjer med TV-en.
+  app.stue.kanalByttet = (kanal) => {
+    visTv(kanal.tv);
+    hakk -= (Math.PI * 2) / 10;
+    dult = 0.35;
+    blink = 1;
+  };
+  app.stue.bildeByttet = () => (dult = 0.1);
+  app.stue.strommen = () => (blink = 1);
+
+  // Sett 3D-bildet inn på siden, og flytt HTML-skjermen bak det.
+  stue.prepend(lerret);
+  stue.insertBefore(skjerm, lerret);
+  hent('bred').append(hent('lyd'), hent('strom'));
+  const hint = document.createElement('p');
+  hint.className = 'hint3d';
+  hint.textContent = 'Trykk på skjermen, vri på knappene og prøv lampa';
+  plass.append(hint);
+  document.documentElement.classList.add('d3'); // slår på 3D-reglene i stil.css
+  visTv(app.kanalNaa().tv);
+  mal();
+  new ResizeObserver(mal).observe(stue);
+
+  // Tegner bare når stua synes på skjermen, for å spare strøm.
+  let synlig = true;
+  let forrige = performance.now();
+  new IntersectionObserver((e) => {
+    synlig = e[0].isIntersecting;
+    forrige = performance.now();
+  }).observe(lerret);
+
+  // Går mykt fra a mot b. Høyere k går raskere.
+  const mykt = (a, b, k, d) => a + (b - a) * (1 - Math.exp(-k * d));
+
+  let tid = 0, inn = app.rolig ? 1 : 0, kamX = 0, kamY = 0, lampestyrke = 1;
+  let treghet = 0.02, malt = 0, kvalitet = 0;
+  const lysfarge = new T.Color(EPOKER[app.kanalNaa().tv].lys);
+  const maalfarge = new T.Color();
+
+  const tegnRamme = (naa) => {
+    const ekte = (naa - forrige) / 1000;
+    const d = Math.min(0.1, Math.max(0, ekte)); // sekunder siden forrige bilde
+    forrige = naa;
+    tid += d;
+
+    // Går det tregt på maskinen, senker vi oppløsningen i to trinn.
+    if (ekte > 0 && ekte < 1) {
+      treghet = treghet * 0.95 + ekte * 0.05;
+      if (++malt > 70 && treghet > 0.04 && kvalitet < 2) {
+        kvalitet++;
+        malt = 0;
+        treghet = 0.02;
+        maler.setPixelRatio(kvalitet === 1 ? 1 : 0.75);
+        mal();
+        if (kvalitet === 2) taklys.castShadow = false;
+      }
+    }
+
+    // Kameraet: glir inn ved start, og følger så musa.
+    inn = Math.min(1, inn + d / 1.7);
+    const start = (1 - inn) ** 3;
+    folgerFinger -= d;
+    let maalX = musX, maalY = musY;
+    if (app.rolig) maalX = maalY = 0;
+    else if (!harMus && folgerFinger < 0) {
+      maalX = Math.sin(tid * 0.5) * 0.62; // uten mus svinger det sakte av seg selv
+      maalY = Math.sin(tid * 0.37) * 0.4;
+    }
+    kamX = mykt(kamX, maalX, 4, d);
+    kamY = mykt(kamY, maalY, 4, d);
+    const sidevinkel = kamX * 0.5 - start * 0.75;
+    const hoydevinkel = 0.035 - kamY * 0.17 + start * 0.35;
+    const avstand = AVSTAND * (1 + start * 0.9);
+    kamera.position.set(
+      Math.sin(sidevinkel) * Math.cos(hoydevinkel) * avstand,
+      Math.max(Math.sin(hoydevinkel) * avstand, GULV + 0.4),
+      Math.cos(sidevinkel) * Math.cos(hoydevinkel) * avstand - 0.35,
+    );
+    kamera.lookAt(0, -0.12, -0.35);
+    stillKamera();
+
+    // TV-en: rister litt ved kanalbytte. Hologrammet svever.
+    dult *= Math.exp(-5 * d);
+    blink *= Math.exp(-7 * d);
+    tv.gruppe.rotation.z = Math.sin(tid * 46) * 0.02 * dult;
+    tv.gruppe.position.set(Math.sin(tid * 61) * 0.05 * dult, Math.abs(Math.sin(tid * 30)) * 0.07 * dult, 0);
+    if (tv.svever && !app.rolig) tv.gruppe.position.y += Math.sin(tid * 1.3) * 0.045;
+    tv.oppdater?.({ tid, paa: app.erPaa(), lyd: app.harLyd(), hakk, dult });
+
+    // Lyset: lampa, skjermens farge og diskokula.
+    lampestyrke = mykt(lampestyrke, lampePaa ? 1 : 0, 5, d);
+    lampelys.intensity = 15 * lampestyrke;
+    lampeskjerm.material.emissiveIntensity = 0.08 + 1.05 * lampestyrke;
+    lysfarge.lerp(maalfarge.set(tv.epoke.lys), 1 - Math.exp(-4 * d));
+    skjermlys.color.copy(lysfarge);
+    skjermlys.intensity = app.erPaa() ? 9 + blink * 60 + Math.sin(tid * 13) * Math.sin(tid * 7.3) * 1.6 : 0;
+    const framtid = tv.epoke.tapet === 'framtid';
+    taklys.intensity = mykt(taklys.intensity, framtid ? 95 : 190, 3, d); // dempet lys i framtiden
+    glassStoff.uniforms.blink.value = blink;
+    disko.position.y = mykt(disko.position.y, app.kanalNaa().nr === 99 ? 2.35 : 7.5, 2.2, d);
+    disko.rotation.y = tid * 0.8;
+
+    // Bladene vaier litt.
+    blader.forEach((b) => (b.stilk.rotation.x = b.hvile + Math.sin(tid * 0.9 + b.i) * 0.02));
+
+    flyttPopkorn(d);
+    scene.updateMatrixWorld(true);
+    maler.render(scene, kamera);
+    leggSkjerm();
+  };
+
+  const gaa = (naa) => {
+    requestAnimationFrame(gaa);
+    if (synlig && !document.hidden) tegnRamme(naa);
+  };
+  tegnRamme(performance.now());
+  requestAnimationFrame(gaa);
+  setTimeout(() => kastPopkorn(POPKORN), 1300);
+}
