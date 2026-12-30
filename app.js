@@ -254,7 +254,7 @@ function byttLyd() {
   spillKanalbytte();
 }
 
-// Musikk-knappen spiller Ffffunky, som Runar har laget.
+// Musikk-knappen spiller reggaelåta «Hva med nå?», som Runar har laget.
 function byttMusikk() {
   const musikk = hent('musikkfil');
   if (musikk.paused) {

@@ -33,7 +33,8 @@ const VEGGBILDER = [
 ];
 
 const GULV = -2.42; // høyden på gulvet
-const POPKORN = 54; // antall popkorn når siden åpner. Sett til 0 for å slå av.
+const POPKORN = 30; // antall popkorn når siden åpner. Sett til 0 for å slå av.
+const POPKORN_TID = 2; // hvor mange sekunder hvert popkorn er i lufta
 
 /* «app» er forbindelsen til app.js: hvilken kanal som vises, om TV-en er på osv. */
 export async function startStue(app) {
@@ -570,7 +571,7 @@ export async function startStue(app) {
       g.visible = false;
       popkorn.push({
         g,
-        vent: i * 0.035,
+        vent: i * 0.025,
         alder: 0,
         fart: new T.Vector3((Math.random() - 0.5) * 4.4, 1.4 + Math.random() * 3.2, 2.2 + Math.random() * 3.4),
         spinn: Math.random() * 8 - 4,
@@ -592,8 +593,8 @@ export async function startStue(app) {
       }
       p.g.rotation.x += p.spinn * d;
       p.g.rotation.z += p.spinn * d;
-      p.g.scale.setScalar(Math.max(0.001, Math.min(1, p.alder * 4.5) * Math.min(1, Math.max(0, (4.6 - p.alder) * 2.2))));
-      if (p.alder > 4.6) {
+      p.g.scale.setScalar(Math.max(0.001, Math.min(1, p.alder * 4.5) * Math.min(1, Math.max(0, (POPKORN_TID - p.alder) * 2.2))));
+      if (p.alder > POPKORN_TID) {
         scene.remove(p.g);
         popkorn.splice(i, 1);
       }
