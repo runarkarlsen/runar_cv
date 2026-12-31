@@ -438,12 +438,18 @@ document.fonts.ready.then(settDisplayhoyde);
 addEventListener('resize', settDisplayhoyde);
 
 // Styringen vipper litt etter musa, så du ser at den er et ordentlig apparat.
+let musVenter = false;
 if (!rolig && matchMedia('(hover: hover)').matches) {
   addEventListener(
     'pointermove',
     (e) => {
-      hent('styring').style.setProperty('--mx', ((e.clientX / innerWidth) * 2 - 1).toFixed(3));
-      hent('styring').style.setProperty('--my', ((e.clientY / innerHeight) * 2 - 1).toFixed(3));
+      if (musVenter) return; // høyst én gang per bilde
+      musVenter = true;
+      requestAnimationFrame(() => {
+        musVenter = false;
+        hent('styring').style.setProperty('--mx', ((e.clientX / innerWidth) * 2 - 1).toFixed(2));
+        hent('styring').style.setProperty('--my', ((e.clientY / innerHeight) * 2 - 1).toFixed(2));
+      });
     },
     { passive: true },
   );

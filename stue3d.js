@@ -64,7 +64,7 @@ export async function startStue(app) {
   lerret.setAttribute('aria-hidden', 'true');
 
   const maler = new T.WebGLRenderer({ canvas: lerret, antialias: true, alpha: true, powerPreference: LETT ? 'default' : 'high-performance' });
-  maler.setPixelRatio(Math.min(devicePixelRatio || 1, LETT ? 1.5 : 1.75));
+  let skarphet = LETT ? 1.5 : 1.75; // høyeste oppløsning. Senkes hvis maskinen strever
   maler.shadowMap.enabled = true;
   maler.shadowMap.type = T.PCFSoftShadowMap;
   maler.toneMapping = T.ACESFilmicToneMapping; // mykere overgang mellom lys og mørke
@@ -336,7 +336,7 @@ export async function startStue(app) {
   taklys.target.position.set(0.4, -0.6, -0.6);
   taklys.castShadow = true;
   taklys.shadow.mapSize.setScalar(LETT ? 1024 : 2048);
-  if (LETT) maler.shadowMap.autoUpdate = false; // skyggene tegnes bare når TV-en byttes
+  maler.shadowMap.autoUpdate = false; // skyggene tegnes på nytt bare når noe flyttes, se visTv
   taklys.shadow.bias = -0.0006;
   taklys.shadow.normalBias = 0.02;
   taklys.shadow.radius = 5;
@@ -680,6 +680,19 @@ export async function startStue(app) {
   const ferdigeTver = {}; // hver TV bygges første gang den trengs
   let tv; // TV-en som vises nå: { gruppe, skjerm, oppdater, epoke, ... }
 
+  // Bygger TV-en hvis den ikke finnes fra før.
+  function hentTv(navn) {
+    if (!ferdigeTver[navn]) {
+      const g = new T.Group();
+      scene.add(g);
+      tvNaa = g; // alt som bygges nå, havner i denne gruppa
+      const deler = EPOKER[navn].bygg(verktoy);
+      tvNaa = scene;
+      ferdigeTver[navn] = { navn, gruppe: g, epoke: EPOKER[navn], ...deler };
+    }
+    return ferdigeTver[navn];
+  }
+
   function visTv(navn) {
     if (tv && tv.navn === navn) return;
     if (tv) {
@@ -692,15 +705,7 @@ export async function startStue(app) {
         });
       }
     }
-    if (!ferdigeTver[navn]) {
-      const g = new T.Group();
-      scene.add(g);
-      tvNaa = g; // alt som bygges nå, havner i denne gruppa
-      const deler = EPOKER[navn].bygg(verktoy);
-      tvNaa = scene;
-      ferdigeTver[navn] = { navn, gruppe: g, epoke: EPOKER[navn], ...deler };
-    }
-    tv = ferdigeTver[navn];
+    tv = hentTv(navn);
     tv.gruppe.visible = true;
     maler.shadowMap.needsUpdate = true;
     settTapet(tv.epoke.tapet);
@@ -728,7 +733,7 @@ export async function startStue(app) {
     for (let i = 0; i < antall; i++) {
       const g = gruppe((Math.random() - 0.5) * 1.9, (Math.random() - 0.5) * 1.2, 0.3, scene);
       // Fire små kuler klumpet sammen ser ut som et popkorn
-      [[0.04, 0, 0, lyst], [-0.04, 0.02, 0.02, lyst], [0, 0.05, -0.03, gult], [0, -0.03, 0.04, lyst]].forEach(([x, y, z, s]) => legg(form, s, x, y, z, g));
+      [[0.04, 0, 0, lyst], [-0.04, 0.02, 0.02, lyst], [0, 0.05, -0.03, gult], [0, -0.03, 0.04, lyst]].forEach(([x, y, z, s]) => (legg(form, s, x, y, z, g).castShadow = false));
       g.scale.setScalar(0.01);
       g.visible = false;
       popkorn.push({
@@ -780,7 +785,11 @@ export async function startStue(app) {
     plassBredde = p.width;
     lerret.style.width = `${bredde}px`;
     lerret.style.height = `${hoyde}px`;
+    // Store skjermer får litt lavere oppløsning, så det aldri blir for mange punkter å tegne.
+    const tak = Math.sqrt((LETT ? 1.2e6 : 2.6e6) / (bredde * hoyde));
+    maler.setPixelRatio(Math.min(devicePixelRatio || 1, skarphet, tak));
     maler.setSize(bredde, hoyde, false);
+    vekk(1);
   };
 
   // Stiller kameraet slik at TV-en fyller plassen sin.
@@ -794,6 +803,7 @@ export async function startStue(app) {
   // Vrir HTML-skjermen så den passer nøyaktig bak hullet. Vi regner ut hvor de
   // fire hjørnene havner på siden, og lager en CSS-transform som treffer dem.
   const punkt = new T.Vector3();
+  let sistVridd = '';
   const leggSkjerm = () => {
     const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = hjorner.map((hj) => {
       punkt.copy(hj).applyMatrix4(tv.gruppe.matrixWorld).project(kamera);
@@ -807,10 +817,17 @@ export async function startStue(app) {
     const a = x1 - x0 + g * x1, b = x3 - x0 + h * x3;
     const d = y1 - y0 + g * y1, e = y3 - y0 + h * y3;
     const W = skjermBredde, H = 600;
-    skjerm.style.transform = `matrix3d(${a / W},${d / W},0,${g / W},${b / H},${e / H},0,${h / H},0,0,1,0,${x0},${y0},0,1)`;
+    const vridd = `matrix3d(${a / W},${d / W},0,${g / W},${b / H},${e / H},0,${h / H},0,0,1,0,${x0},${y0},0,1)`;
+    if (vridd !== sistVridd) skjerm.style.transform = sistVridd = vridd;
   };
 
   /* ---------- 8. MUS OG BERØRING ---------- */
+
+  // Stua tegnes for fullt bare når noe rører seg. Ellers hviler den.
+  let vaakenTil = 0;
+  function vekk(sekunder) {
+    vaakenTil = Math.max(vaakenTil, performance.now() + sekunder * 1000);
+  }
 
   let musX = 0, musY = 0, harMus = false; // musas plass, fra -1 til 1
   let folgerFinger = 0; // sekunder igjen som kameraet følger fingeren
@@ -834,15 +851,19 @@ export async function startStue(app) {
     return truffet?.userData.navn || '';
   };
 
+  let sistSjekket = 0;
   addEventListener('pointermove', (e) => {
     if (e.pointerType === 'mouse') {
       harMus = true;
       musX = (e.clientX / innerWidth) * 2 - 1;
       musY = (e.clientY / innerHeight) * 2 - 1;
+      if (e.timeStamp - sistSjekket < 50) return; // sjekker hva musa peker på 20 ganger i sekundet
+      sistSjekket = e.timeStamp;
       if (e.target === lerret) lerret.style.cursor = treff(e) ? 'pointer' : '';
     } else if (trykk) {
       musX = Math.max(-1, Math.min(1, trykk.musX + (e.clientX - trykk.x) / 160));
       folgerFinger = 2.5;
+      vekk(0.5);
     }
   }, { passive: true });
 
@@ -850,6 +871,7 @@ export async function startStue(app) {
   lerret.onpointercancel = () => (trykk = null);
   lerret.onpointerup = (e) => {
     if (!trykk) return;
+    vekk(1.5);
     const dx = e.clientX - trykk.x;
     const dy = e.clientY - trykk.y;
     const { navn } = trykk;
@@ -881,9 +903,16 @@ export async function startStue(app) {
     hakk -= (Math.PI * 2) / 10;
     dult = 0.35;
     blink = 1;
+    vekk(1.8);
   };
-  app.stue.bildeByttet = () => (dult = 0.1);
-  app.stue.strommen = () => (blink = 1);
+  app.stue.bildeByttet = () => {
+    dult = 0.1;
+    vekk(0.8);
+  };
+  app.stue.strommen = () => {
+    blink = 1;
+    vekk(1.5);
+  };
 
   // Sett 3D-bildet inn på siden, og flytt HTML-skjermen bak det.
   stue.prepend(lerret);
@@ -914,23 +943,21 @@ export async function startStue(app) {
   const lysfarge = new T.Color(EPOKER[app.kanalNaa().tv].lys);
   const maalfarge = new T.Color();
 
-  const tegnRamme = (naa) => {
+  const tegnRamme = (naa, fullFart = false) => {
     const ekte = (naa - forrige) / 1000;
     const d = Math.min(0.1, Math.max(0, ekte)); // sekunder siden forrige bilde
     forrige = naa;
     tid += d;
 
-    // Går det tregt på maskinen, senker vi oppløsningen i to trinn.
-    if (ekte > 0 && ekte < 1) {
-      treghet = treghet * 0.95 + ekte * 0.05;
-      if (++malt > 70 && treghet > 0.04 && kvalitet < 2) {
+    // Går det tregt på maskinen, senker vi oppløsningen i inntil tre trinn.
+    if (fullFart && ekte > 0 && ekte < 0.3) {
+      treghet = treghet * 0.93 + ekte * 0.07;
+      if (++malt > 35 && treghet > (LETT ? 0.043 : 0.025) && kvalitet < 3) {
         kvalitet++;
         malt = 0;
         treghet = 0.02;
-        maler.setPixelRatio(kvalitet === 1 ? 1 : 0.75);
+        skarphet = Math.min(maler.getPixelRatio(), skarphet) * 0.78;
         mal();
-        sol.castShadow = false;
-        if (kvalitet === 2) taklys.castShadow = false;
       }
     }
 
@@ -940,12 +967,14 @@ export async function startStue(app) {
     folgerFinger -= d;
     let maalX = musX, maalY = musY;
     if (app.rolig) maalX = maalY = 0;
+    else if (LETT && folgerFinger < 0) maalX = maalY = 0; // på mobil står kameraet i ro
     else if (!harMus && folgerFinger < 0) {
       maalX = Math.sin(tid * 0.5) * 0.62; // uten mus svinger det sakte av seg selv
       maalY = Math.sin(tid * 0.37) * 0.4;
     }
     kamX = mykt(kamX, maalX, 4, d);
     kamY = mykt(kamY, maalY, 4, d);
+    if (Math.abs(kamX - maalX) + Math.abs(kamY - maalY) > 0.004) vekk(0.2);
     const sidevinkel = kamX * 0.5 - start * 0.75;
     const hoydevinkel = 0.035 - kamY * 0.17 + start * 0.35;
     const avstand = AVSTAND * (1 + start * 0.9);
@@ -979,6 +1008,11 @@ export async function startStue(app) {
     glassStoff.uniforms.blink.value = blink;
     disko.position.y = mykt(disko.position.y, app.kanalNaa().nr === 99 ? 2.35 : 7.5, 2.2, d);
     disko.rotation.y = tid * 0.8;
+    if (disko.position.y < 7.4) {
+      maler.shadowMap.needsUpdate = true;
+      vekk(0.2);
+    }
+    if (inn < 1 || popkorn.length || tv.svever) vekk(0.2);
 
     // Bladene vaier litt.
     blader.forEach((b) => (b.stilk.rotation.x = b.hvile + Math.sin(tid * 0.9 + b.i) * 0.02));
@@ -1008,16 +1042,44 @@ export async function startStue(app) {
     lerret.remove();
   });
 
-  let sistMalt = 0;
+  // Når noe rører seg, tegnes stua så ofte skjermen klarer (30 ganger i sekundet på
+  // mobil). Når alt er i ro, holder det med noen få ganger i sekundet.
+  let sistMalt = 0, varVaaken = false;
   const gaa = (naa) => {
     if (stoppet) return;
     requestAnimationFrame(gaa);
-    if (LETT && naa - sistMalt < 30) return;
     if (!synlig || document.hidden) return;
+    const vaaken = naa < vaakenTil || Math.abs(musX - sistMusX) + Math.abs(musY - sistMusY) > 0.002;
+    const pause = vaaken ? (LETT ? 30 : 0) : LETT ? 250 : 110;
+    if (naa - sistMalt < pause) return;
     sistMalt = naa;
-    tegnRamme(naa);
+    sistMusX = musX;
+    sistMusY = musY;
+    tegnRamme(naa, vaaken && varVaaken);
+    varVaaken = vaaken;
   };
+  let sistMusX = 0, sistMusY = 0;
+  vekk(3);
   tegnRamme(performance.now());
   requestAnimationFrame(gaa);
   setTimeout(() => kastPopkorn(POPKORN), 1300);
+
+  // Mens stua hviler, bygges de andre TV-ene i kulissene. Da går kanalbyttet uten rykk.
+  if (!LETT) {
+    const venter = Object.keys(EPOKER);
+    const byggNeste = () => {
+      if (stoppet || !venter.length) return;
+      if (!document.hidden && performance.now() > vaakenTil) {
+        const navn = venter.shift();
+        if (!ferdigeTver[navn]) {
+          const ny = hentTv(navn);
+          maler.compile(ny.gruppe, kamera, scene);
+          ny.gruppe.traverse((ting) => ting.material?.map && maler.initTexture(ting.material.map));
+          ny.gruppe.visible = false;
+        }
+      }
+      setTimeout(byggNeste, 500);
+    };
+    setTimeout(byggNeste, 5000);
+  }
 }

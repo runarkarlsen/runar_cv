@@ -93,14 +93,18 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; }
   .panel .kn { flex: 1; }
 }
 
+/* Disse to arves ikke, så bare selve kassa regnes ut på nytt når musa flytter seg. */
+@property --mx { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --my { syntax: "<number>"; inherits: false; initial-value: 0; }
+
 /* ---------- 4. STYRINGEN ----------
    Et stereoapparat i 3D, laget bare med CSS: kinn av valnøtt, front av børstet
    aluminium, et lysende display og taster du kan trykke ned.
    --mx og --my er hvor musa er (-1 til 1). app.js oppdaterer dem. */
 
-.boks { --mx: 0; --my: 0; position: relative; padding: 0 15px; margin-bottom: 48px; border-radius: 10px; background: #4a2a16 url(stua/tre.jpg) 0 0/520px; box-shadow: inset 0 2px 1px #ffd9a866, inset 0 -3px 3px #0008, inset 3px 0 3px #0003, inset -3px 0 3px #0005; }
+.boks { will-change: transform; position: relative; padding: 0 15px; margin-bottom: 48px; border-radius: 10px; background: #4a2a16 url(stua/tre.jpg) 0 0/520px; box-shadow: inset 0 2px 1px #ffd9a866, inset 0 -3px 3px #0008, inset 3px 0 3px #0003, inset -3px 0 3px #0005; }
 .front { position: relative; padding: 14px 18px 24px; background:
-    linear-gradient(105deg, #fff0 20%, #ffffff5c 38%, #fff0 52%, #0000001f 78%, #ffffff33 100%) calc(50% + var(--mx) * 60px) 0/170% 100%,
+    linear-gradient(105deg, #fff0 20%, #ffffff5c 38%, #fff0 52%, #0000001f 78%, #ffffff33 100%) 50% 0/170% 100%,
     repeating-linear-gradient(0deg, #ffffff17 0 1px, #00000012 1px 2px, #0000 2px 3px), #b7ad9b;
   box-shadow: inset 0 1px 0 #fff9, inset 0 -2px 2px #0005, inset 7px 0 7px -5px #000a, inset -7px 0 7px -5px #000a; }
 
@@ -112,7 +116,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; }
 /* Displayet: mørkt glass med lysende skrift */
 .display { --vfd: #86f3df; position: relative; overflow: hidden; padding: 14px 18px 12px; border-radius: 9px; background: radial-gradient(120% 90% at 50% 20%, #0d2a2a, #05100f 75%); color: #e9f4ee;
   box-shadow: inset 0 0 0 1px #000, inset 0 5px 16px #000, inset 0 0 40px #0a4a4433, 0 0 0 4px #1d1815, 0 0 0 5px #6f6658, 0 1px 0 6px #fff6; }
-.display::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(118deg, #ffffff1f 0 24%, #fff0 24.5%) calc(var(--mx) * 26px) 0/140% 100% no-repeat, repeating-linear-gradient(#0000 0 2px, #00000026 2px 3px); }
+.display::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(118deg, #ffffff1f 0 24%, #fff0 24.5%) 0 0/140% 100% no-repeat, repeating-linear-gradient(#0000 0 2px, #00000026 2px 3px); }
 .dlinje { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font: 400 23px/1 VT323, monospace; color: var(--vfd); text-shadow: 0 0 9px #3fe0c288; }
 .ch b { font-weight: 400; font-size: 34px; }
 .display h2 { font: 400 clamp(34px, 3.1vw, 43px)/.92 VT323, monospace; color: #ffb75a; text-shadow: 0 0 14px #ff8a1f88; margin: 4px 0 0; }
