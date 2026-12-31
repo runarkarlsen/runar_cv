@@ -5,7 +5,7 @@
      1. Farger og skrifter        5. Seksjonene under TV-en
      2. Grunnstil                 6. Kontakt og slutt
      3. Den enkle TV-en           7. 3D-stua
-     4. Boksen og fjernkontrollen 8. Små skjermer står rett under hver del
+     4. Styringen                 8. Små skjermer står rett under hver del
    ========================================================================== */
 
 /* ---------- 1. FARGER OG SKRIFTER ---------- */
@@ -17,12 +17,12 @@
 /* Endrer du en farge her, endres den på hele siden. */
 :root {
   color-scheme: light;
-  --sol: #f3ac1f;      /* gul vegg */
-  --sol2: #ea8a13;     /* oransje */
+  --sol: #e3a63a;      /* gul vegg */
+  --sol2: #d9853a;     /* oransje */
   --lys: #fff1cf;      /* lyse bokser */
   --plomme: #35102a;   /* mørk tekst og bakgrunn */
-  --turkis: #2bb3aa;   /* valgt knapp */
-  --tomat: #d8321f;    /* rød knapp */
+  --turkis: #4fb0a5;   /* valgt knapp */
+  --tomat: #c5301d;    /* rød knapp */
   --rodtekst: #a82213; /* mørkere rød som er lett å lese */
 }
 
@@ -57,7 +57,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; }
 .topp p { flex: 1 1 300px; font-weight: 600; line-height: 1.35; }
 
 /* To kolonner: TV til venstre, boks til høyre */
-.sofa { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(270px, 1fr); gap: clamp(18px, 3vw, 40px); align-items: end; }
+.sofa { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1.36fr) minmax(300px, 1fr); gap: clamp(18px, 3vw, 40px); align-items: end; }
 
 .tv { position: relative; background: linear-gradient(#a8541f, #7c3711); border-radius: 26px; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 14px; margin-bottom: 48px; }
 
@@ -78,7 +78,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; }
 .panel { display: flex; flex-direction: column; align-items: center; gap: 12px; background: #2a1420; border-radius: 14px; padding: 14px 8px; color: var(--lys); font-size: 13px; text-align: center; }
 .vri { width: 70px; height: 70px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #fff6df, #c9b27f 70%); }
 .panel .kn { width: 100%; min-height: 44px; border-radius: 9px; background: #54303f; font-weight: 600; line-height: 1.15; }
-.kn[aria-pressed="true"] { background: var(--turkis) !important; color: var(--plomme) !important; }
+.panel .kn[aria-pressed="true"] { background: var(--turkis); color: var(--plomme); }
 .gitter { flex: 1; width: 80%; min-height: 14px; background: repeating-linear-gradient(#0000 0 5px, #0b0408 5px 9px); }
 
 /* Solstrålene bak portrettet på kanal 0 */
@@ -93,26 +93,85 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; }
   .panel .kn { flex: 1; }
 }
 
-/* ---------- 4. BOKSEN OG FJERNKONTROLLEN ---------- */
+/* ---------- 4. STYRINGEN ----------
+   Et stereoapparat i 3D, laget bare med CSS: kinn av valnøtt, front av børstet
+   aluminium, et lysende display og taster du kan trykke ned.
+   --mx og --my er hvor musa er (-1 til 1). app.js oppdaterer dem. */
 
-.boks { position: relative; background: var(--lys); border-radius: 18px; padding: 20px 20px 22px; margin-bottom: 48px; }
-.boks h2 { font-size: clamp(24px, 2.7vw, 32px); }
-.boks .tid { font-weight: 800; color: var(--rodtekst); }
-.boks p { margin-top: 8px; font-size: 16px; line-height: 1.5; }
+.boks { --mx: 0; --my: 0; position: relative; padding: 0 15px; margin-bottom: 48px; border-radius: 10px; background: #4a2a16 url(stua/tre.jpg) 0 0/520px; box-shadow: inset 0 2px 1px #ffd9a866, inset 0 -3px 3px #0008, inset 3px 0 3px #0003, inset -3px 0 3px #0005; }
+.front { position: relative; padding: 14px 18px 24px; background:
+    linear-gradient(105deg, #fff0 20%, #ffffff5c 38%, #fff0 52%, #0000001f 78%, #ffffff33 100%) calc(50% + var(--mx) * 60px) 0/170% 100%,
+    repeating-linear-gradient(0deg, #ffffff17 0 1px, #00000012 1px 2px, #0000 2px 3px), #b7ad9b;
+  box-shadow: inset 0 1px 0 #fff9, inset 0 -2px 2px #0005, inset 7px 0 7px -5px #000a, inset -7px 0 7px -5px #000a; }
 
-.rod { margin-top: 14px; width: 100%; min-height: 48px; border-radius: 12px; background: var(--tomat); color: #fff; font-weight: 800; padding: 8px 14px; box-shadow: 0 4px 0 #8d1a0d; }
-.rod:active { transform: translateY(3px); box-shadow: 0 1px 0 #8d1a0d; }
+.merke { display: flex; align-items: center; gap: 12px; margin: 0 2px 11px; color: #2c2119; }
+.merke b { font: 400 15px/1 "Bowlby One", Impact, sans-serif; text-shadow: 0 1px 0 #fff8; }
+.merke span { font: 400 17px/1 VT323, monospace; flex: 1; text-align: end; }
+.merke i { width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffd0c0, #ff3a1c 45%, #a01404); box-shadow: 0 0 9px #ff4a24, inset 0 -1px 1px #0006, 0 0 0 2px #4a4036; }
 
-.fjern { margin-top: 16px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
-.fjern button { min-height: 44px; border-radius: 10px; background: var(--plomme); color: var(--lys); font-weight: 800; }
-.fjern button[aria-current="true"], #musikk[aria-pressed="true"] { background: var(--turkis); color: var(--plomme); }
-.fjern .bred { grid-column: span 5; display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-#musikk { grid-column: 1/-1; }
+/* Displayet: mørkt glass med lysende skrift */
+.display { --vfd: #86f3df; position: relative; overflow: hidden; padding: 14px 18px 12px; border-radius: 9px; background: radial-gradient(120% 90% at 50% 20%, #0d2a2a, #05100f 75%); color: #e9f4ee;
+  box-shadow: inset 0 0 0 1px #000, inset 0 5px 16px #000, inset 0 0 40px #0a4a4433, 0 0 0 4px #1d1815, 0 0 0 5px #6f6658, 0 1px 0 6px #fff6; }
+.display::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(118deg, #ffffff1f 0 24%, #fff0 24.5%) calc(var(--mx) * 26px) 0/140% 100% no-repeat, repeating-linear-gradient(#0000 0 2px, #00000026 2px 3px); }
+.dlinje { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font: 400 23px/1 VT323, monospace; color: var(--vfd); text-shadow: 0 0 9px #3fe0c288; }
+.ch b { font-weight: 400; font-size: 34px; }
+.display h2 { font: 400 clamp(34px, 3.1vw, 43px)/.92 VT323, monospace; color: #ffb75a; text-shadow: 0 0 14px #ff8a1f88; margin: 4px 0 0; }
+.display p { margin-top: 9px; font-size: 16px; line-height: 1.5; }
+.display [hidden] { display: none !important; }
+
+/* Lista over låter */
+#dmusikk { display: grid; gap: 4px; margin: 8px -8px 0; }
+#dmusikk button { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 4px 10px; border-radius: 6px; background: #86f3df12; font-weight: 600; font-size: 16px; line-height: 1.2; text-align: start; }
+#dmusikk button:hover { background: #86f3df30; }
+#dmusikk i { flex: none; width: 1.2em; font: 400 24px/1 VT323, monospace; color: var(--vfd); }
+#dmusikk .gaar { background: #ffb75a; color: #1c0f05; }
+#dmusikk .gaar i { color: inherit; }
+
+/* Søylene nederst i displayet. De hopper når det er lyd. */
+.vu { display: flex; gap: 3px; height: 22px; margin-top: 13px; align-items: end; }
+.vu i { flex: 1; height: 100%; background: repeating-linear-gradient(0deg, #0000 0 1px, var(--vfd) 1px 4px); transform-origin: bottom; clip-path: inset(calc(100% - 4px) 0 0); opacity: .75; }
+.vu i:nth-child(n+16) { background: repeating-linear-gradient(0deg, #0000 0 1px, #ffb75a 1px 4px); }
+.spiller .vu i { animation: vu .7s steps(5) infinite alternate; }
+.spiller .vu i:nth-child(3n) { animation-duration: .53s; animation-delay: -.3s; }
+.spiller .vu i:nth-child(4n+1) { animation-duration: .91s; animation-delay: -.6s; }
+.spiller .vu i:nth-child(5n+2) { animation-duration: .43s; animation-delay: -.2s; }
+@keyframes vu { from { clip-path: inset(72% 0 0); } to { clip-path: inset(8% 0 0); } }
+
+/* Tastene. --kant er fargen på siden av tasten, og blir borte når den trykkes ned. */
+.rod, .fjern button { --kant: #8d826f; position: relative; font-weight: 800; transition: transform .07s, box-shadow .07s; box-shadow: inset 0 1px 0 #fffc, inset 0 -2px 3px #0002, 0 1px 0 var(--kant), 0 2px 0 var(--kant), 0 3px 0 var(--kant), 0 4px 0 var(--kant), 0 5px 0 var(--kant), 0 6px 1px #0009, 0 10px 9px #0006; }
+.rod:active, .fjern button:active { transform: translateY(4px); box-shadow: inset 0 1px 0 #fff8, inset 0 2px 5px #0004, 0 1px 0 var(--kant), 0 2px 1px #0009; }
+.rod { --kant: #7e1509; margin-top: 18px; width: 100%; min-height: 52px; border-radius: 9px; padding: 8px 14px; font-size: 18px; color: #fff; background: linear-gradient(#c5301d, #ad2413); }
+.rod:hover { background: linear-gradient(#d63a25, #ba2917); }
+.fjern { margin-top: 18px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 13px 9px; }
+.fjern button { min-height: 44px; border-radius: 7px; font-size: 17px; color: #2a1d16; background: linear-gradient(#f3ead8, #d9ceb8); }
+.fjern button:hover { background: linear-gradient(#fff8ea, #e5dac4); }
+.fjern [data-tall][aria-current="true"] { --kant: #a85a10; background: linear-gradient(#ffd08a, #ff9f36); box-shadow: inset 0 1px 0 #fffc, 0 1px 0 var(--kant), 0 2px 0 var(--kant), 0 3px 0 var(--kant), 0 5px 1px #0008, 0 0 20px #ff9f36b0; transform: translateY(2px); }
+.fjern .bred { grid-column: span 5; display: grid; grid-template-columns: repeat(6, 1fr); gap: 13px 9px; }
+.fjern .bred > * { grid-column: span 2; }
+.fjern .bred #musikk { grid-column: span 4; }
+#forrige, #neste, #strom { order: 1; } /* nederste rad */
+.fjern .bred button { --kant: #171210; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 4px; font-size: 15px; color: #f6ecd9; background: linear-gradient(#4b413a, #342c27); box-shadow: inset 0 1px 0 #ffffff40, 0 1px 0 var(--kant), 0 2px 0 var(--kant), 0 3px 0 var(--kant), 0 4px 0 var(--kant), 0 5px 0 var(--kant), 0 6px 1px #0009, 0 10px 9px #0006; }
+.fjern .bred button:hover { background: linear-gradient(#5d5149, #433933); }
+.fjern .bred button:active { box-shadow: inset 0 2px 5px #0008, 0 1px 0 var(--kant), 0 2px 1px #0009; }
+.fjern svg { width: 17px; height: 17px; fill: currentColor; }
+/* Lampe på knappene som kan stå på eller av */
+.fjern .bred [aria-pressed]::before, .fjern .bred [data-tall]::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #17110e; box-shadow: inset 0 1px 2px #000, 0 1px 0 #ffffff30; }
+.fjern .bred [aria-pressed="true"]::before, .fjern .bred [aria-current="true"]::before { background: #7dffcf; box-shadow: 0 0 10px #3dffb8, 0 0 3px #fff; }
+.fjern .bred [aria-expanded="true"], .fjern .bred [aria-current="true"] { --kant: #a85a10; color: #2a1d16; background: linear-gradient(#ffd08a, #ff9f36); }
+
+/* Dybden: en side av tre til venstre og en under, og hele kassa er vridd litt */
+@media (min-width: 861px) {
+  .d3 .boks { transform-style: preserve-3d; transform: perspective(1300px) rotateY(calc(7deg + var(--mx) * 3deg)) rotateX(calc(3deg - var(--my) * 3deg)); transition: transform .25s ease-out; }
+  .d3 .boks::before, .d3 .boks::after { content: ""; position: absolute; background: #2c170b url(stua/tre.jpg) 0 0/520px; }
+  .d3 .boks::before { left: 0; top: 0; bottom: 0; width: 130px; transform-origin: 0 50%; transform: rotateY(90deg); box-shadow: inset 0 0 0 200px #0005; }
+  .d3 .boks::after { left: 0; right: 0; top: 100%; height: 130px; transform-origin: 50% 0; transform: rotateX(-90deg); box-shadow: inset 0 0 0 200px #0009; }
+}
 
 @media (max-width: 860px) {
   .sofa { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .tekst { font-size: clamp(14px, 2.7vw, 21px); }
-  .boks { margin-bottom: 28px; }
+  .boks { margin-bottom: 28px; padding: 0 9px; }
+  .front { padding: 12px 12px 22px; }
   .stue::after { height: 40%; }
 }
 
@@ -159,17 +218,14 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; }
 @media (max-width: 800px) { .seer .rad { grid-template-columns: minmax(0, 1fr); } }
 
 /* Studiepoeng */
-.skole .stor { font-weight: 800; font-size: 20px; max-width: none; }
-.skole .stor b { font: 400 clamp(60px, 11vw, 120px)/1 "Bowlby One", Impact, sans-serif; margin-right: .1em; }
-.soyle { display: flex; height: 44px; border-radius: 12px; overflow: hidden; gap: 3px; margin: 14px 0 8px; }
-.skole ul { list-style: none; padding: 0; margin: 0; }
+.skole ul { list-style: none; padding: 0; margin: 22px 0 0; }
 .skole li { display: grid; grid-template-columns: 16px 104px minmax(0, 1fr) auto; gap: 14px; align-items: baseline; padding: 11px 0; border-bottom: 2px solid var(--plomme); }
 .skole li i { width: 16px; height: 16px; border-radius: 4px; }
-.skole li strong { font: 400 24px/1 "Bowlby One", Impact, sans-serif; }
+.skole li small { font-size: 15px; font-weight: 600; }
 @media (max-width: 560px) {
   .skole li { grid-template-columns: 16px minmax(0, 1fr) auto; }
   .skole li span { grid-column: 2/4; grid-row: 2; }
-  .skole li strong { grid-row: 1; grid-column: 3; }
+  .skole li small { grid-row: 1; grid-column: 3; }
 }
 
 /* ---------- 6. KONTAKT OG SLUTT ---------- */
@@ -200,10 +256,10 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; }
 .d3 .stue::after { display: none; }
 .d3 .stue .in { position: relative; z-index: 2; pointer-events: none; }
 .d3 .topp, .d3 .boks { pointer-events: auto; }
-.d3 .topp { margin-bottom: 20px; box-shadow: 0 14px 30px #0005; }
-.d3 .boks { box-shadow: 0 18px 40px #0006; margin-bottom: 40px; align-self: center; }
-.d3 .bred .kn { min-height: 44px; border-radius: 10px; font-weight: 800; background: var(--plomme); color: var(--lys); }
+.d3 .topp { margin-bottom: 20px; background: linear-gradient(174deg, #fff8e8, #ece0c6); box-shadow: inset 0 2px 0 #fff, inset 0 -3px 4px #b39a6a66, 0 1px 0 #a8977a, 0 2px 0 #a8977a, 0 3px 0 #a8977a, 0 16px 26px #0008; }
+.d3 .boks { margin-bottom: 60px; align-self: center; }
 
+.d3 .stue .in::before { content: ""; position: absolute; inset: -22px -50vw -60px; z-index: -1; pointer-events: none; background: radial-gradient(75% 80% at 45% 48%, #0000 55%, #1a080099); }
 .rom3d { position: absolute; left: 0; top: 0; z-index: 1; display: block; touch-action: pan-y; } /* selve 3D-bildet */
 
 /* Plassen der 3D-TV-en skal stå */
@@ -233,3 +289,36 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; }
   .d3 .sofa { gap: 26px; }
   .d3 .boks { margin-bottom: 28px; }
 }
+
+/* Spolelinja: ligger fast nederst mens noe spilles */
+.spole { position: fixed; z-index: 30; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(920px, calc(100% - 20px)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 18px; padding: 11px 18px 15px; color: #f6ecd9; border-radius: 12px; background: repeating-linear-gradient(0deg, #ffffff0a 0 1px, #0000 1px 3px), linear-gradient(#3b322c, #231c18); box-shadow: inset 0 1px 0 #ffffff50, 0 0 0 2px #120d0a, 0 14px 34px #000a; }
+.spole[hidden] { display: none; }
+.spole b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 400 22px/1.1 VT323, monospace; color: #ffb75a; }
+.spole > span { font: 400 24px/1.1 VT323, monospace; color: #86f3df; font-variant-numeric: tabular-nums; }
+.spole input { grid-column: 1/-1; width: 100%; height: 34px; margin: 0; cursor: pointer; appearance: none; -webkit-appearance: none; background: none; }
+.spole input::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: #0b0807; box-shadow: inset 0 1px 3px #000, 0 1px 0 #ffffff30; }
+.spole input::-moz-range-track { height: 8px; border-radius: 4px; background: #0b0807; box-shadow: inset 0 1px 3px #000, 0 1px 0 #ffffff30; }
+.spole input::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 28px; margin-top: -10px; border-radius: 5px; background: linear-gradient(90deg, #cfc5b2 44%, #d8321f 44% 56%, #cfc5b2 56%); box-shadow: 0 3px 6px #000a, inset 0 1px 0 #fff; }
+.spole input::-moz-range-thumb { width: 22px; height: 28px; border: 0; border-radius: 5px; background: linear-gradient(90deg, #cfc5b2 44%, #d8321f 44% 56%, #cfc5b2 56%); box-shadow: 0 3px 6px #000a, inset 0 1px 0 #fff; }
+.spole div { grid-column: 1/-1; display: flex; justify-content: center; gap: 9px; }
+.spole button { flex: 0 1 98px; min-height: 44px; padding: 0 6px; border-radius: 7px; color: #2a1d16; background: linear-gradient(#f3ead8, #d3c7b0); font-weight: 800; font-size: 15px; white-space: nowrap; box-shadow: inset 0 1px 0 #fffc, 0 3px 0 #857a67, 0 5px 5px #0007; }
+.spole button:hover { background: linear-gradient(#fff8ea, #e5dac4); }
+.spole button:active { transform: translateY(3px); box-shadow: inset 0 2px 4px #0004; }
+.spole svg { width: 20px; height: 20px; fill: currentColor; vertical-align: middle; }
+#spolePause { flex-basis: 130px; color: #fff; background: linear-gradient(#c5301d, #ad2413); box-shadow: inset 0 1px 0 #fff8, 0 3px 0 #7e1509, 0 5px 5px #0007; }
+@media (min-width: 861px) { .spole { left: calc(50% - min(590px, 46vw) * .4); width: min(640px, 54vw); } } /* under TV-en, så styringen er fri */
+.spoler { padding-bottom: 170px; } /* så linja ikke dekker det nederste på siden */
+@media (max-width: 640px) {
+  .spole { padding: 9px 12px 13px; }
+  .spole div { gap: 6px; }
+  .spole button { font-size: 14px; padding: 0 2px; }
+}
+
+/* ---------- LYS OG DYBDE I SEKSJONENE UNDER ----------
+   Lyset kommer ovenfra til venstre, som i stua. Hver seksjon kaster en liten
+   skygge på den neste, og knapper og kort har tykkelse. */
+.band { position: relative; background-image: radial-gradient(80% 130% at 18% 0, #ffffff30, #fff0 60%), linear-gradient(#0000 55%, #0000001f); box-shadow: inset 0 16px 20px -16px #0009; }
+.prog { background: linear-gradient(#1a0b05c4, #1a0b05d9), url(stua/tre.jpg) 0 0/900px; }
+
+.fakta li, .seer blockquote { box-shadow: inset 0 2px 0 #fff, inset 0 -3px 4px #b39a6a55, 0 2px 0 #a8977a, 0 14px 22px #0004; }
+

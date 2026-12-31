@@ -10,6 +10,7 @@
     stue3d.js     Stua i 3D: vegg, gulv, lampe, planter og kamera.
     tver.js       Selve TV-ene, én for hver tidsepoke.
     bilder/       Bildene.      lyd/   Musikk og lydeffekter.
+    stua/         Overflater og romlys til 3D-stua.
     three.module.min.js   Ferdig 3D-bibliotek (three.js). Ikke endre denne.
     CNAME         Forteller GitHub hvilket domene siden har. Ikke slett den.
 -->
@@ -59,34 +60,41 @@
         </div>
       </div>
 
-      <!-- Den lyse boksen. Tekstene fylles inn fra kanaler.js. -->
-      <section class="boks">
-        <div aria-live="polite">
-          <span class="tid" id="tid"></span>
-          <h2 id="tittel"></h2>
-          <p id="historie"></p>
-        </div>
-        <button class="rod" id="gjor"></button>
-        <div class="fjern" id="fjern" role="group" aria-label="Fjernkontroll">
-          <button data-tall="1" aria-label="Kanal 1">1</button>
-          <button data-tall="2" aria-label="Kanal 2">2</button>
-          <button data-tall="3" aria-label="Kanal 3">3</button>
-          <button data-tall="4" aria-label="Kanal 4">4</button>
-          <button data-tall="5" aria-label="Kanal 5">5</button>
-          <button data-tall="6" aria-label="Kanal 6">6</button>
-          <button data-tall="7" aria-label="Kanal 7">7</button>
-          <button data-tall="8" aria-label="Kanal 8">8</button>
-          <button data-tall="9" aria-label="Kanal 9">9</button>
-          <button data-tall="0" aria-label="Kanal 0">0</button>
-          <div class="bred" id="bred">
-            <button id="musikk" aria-pressed="false">Musikk</button>
-            <button id="forrige">Forrige</button>
-            <button id="neste">Neste</button>
+      <!-- Styringen: et apparat i 3D. Tekstene i displayet fylles inn fra kanaler.js. -->
+      <section class="boks" id="styring">
+        <div class="front">
+          <div class="merke"><b>Kanal Runar</b><span>RK-2000 stereo</span><i></i></div>
+          <div class="display">
+            <div class="dlinje"><span class="tid" id="tid"></span><span class="ch" aria-hidden="true">CH <b id="dkanal">0</b></span></div>
+            <div id="dtekst" aria-live="polite">
+              <h2 id="tittel"></h2>
+              <p id="historie"></p>
+            </div>
+            <div id="dmusikk" role="group" aria-label="Velg låt" hidden></div>
+            <div class="vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <button class="rod" id="gjor"></button>
+          <div class="fjern" id="fjern" role="group" aria-label="Fjernkontroll">
+            <button data-tall="1" aria-label="Kanal 1">1</button>
+            <button data-tall="2" aria-label="Kanal 2">2</button>
+            <button data-tall="3" aria-label="Kanal 3">3</button>
+            <button data-tall="4" aria-label="Kanal 4">4</button>
+            <button data-tall="5" aria-label="Kanal 5">5</button>
+            <button data-tall="6" aria-label="Kanal 6">6</button>
+            <button data-tall="7" aria-label="Kanal 7">7</button>
+            <button data-tall="8" aria-label="Kanal 8">8</button>
+            <button data-tall="9" aria-label="Kanal 9">9</button>
+            <button data-tall="0" aria-label="Kanal 0">0</button>
+            <div class="bred" id="bred">
+              <button id="musikk" aria-pressed="false" aria-expanded="false" aria-controls="dmusikk">Musikk</button>
+              <button id="forrige"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.5v14H6zM19 5v14L9.5 12z"/></svg>Forrige</button>
+              <button id="neste">Neste<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5H18v14h-2.5zM5 5v14l9.5-7z"/></svg></button>
+            </div>
           </div>
         </div>
       </section>
     </div>
-    <audio id="musikkfil" src="lyd/hvamed.mp3" preload="none" loop></audio>
+    <audio id="musikkfil" preload="none"></audio>
   </div>
 </header>
 
@@ -147,8 +155,7 @@
 <section class="band skole">
   <div class="in">
     <h2>Skole-TV</h2>
-    <p class="stor"><b id="sum"></b> studiepoeng siden 2018, ved siden av jobben</p>
-    <div class="soyle" id="soyle" aria-hidden="true"></div>
+    <p>272,5 studiepoeng siden 2018, tatt ved siden av jobben.</p>
     <ul id="studier"></ul>
   </div>
 </section>
@@ -168,6 +175,20 @@
   <button class="rod" id="opp">Tilbake til TV-en</button>
 </footer>
 
+<!-- Spolelinja. Vises nederst mens noe spilles. -->
+<div class="spole" id="spole" role="group" aria-label="Avspiller" hidden>
+  <b id="spoleTittel"></b>
+  <span id="spoleKlokke"></span>
+  <input id="spoleTid" type="range" min="0" max="100" step="0.1" value="0" aria-label="Hvor i opptaket">
+  <div>
+    <button id="spoleForrige" aria-label="Forrige i lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.5v14H6zM19 5v14L9.5 12z"/></svg></button>
+    <button id="spoleTilbake" aria-label="Spol 10 sekunder tilbake">−10 s</button>
+    <button id="spolePause">Pause</button>
+    <button id="spoleFrem" aria-label="Spol 10 sekunder frem">+10 s</button>
+    <button id="spoleNeste" aria-label="Neste i lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5H18v14h-2.5zM5 5v14l9.5-7z"/></svg></button>
+    <button id="spoleStopp">Stopp</button>
+  </div>
+</div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

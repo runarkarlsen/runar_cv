@@ -235,9 +235,8 @@ export const KANALER = [
 ];
 
 /* --------------------------------------------------------------------------
-   UTDANNING: søylen og lista under «Skole-TV»
-   Hver linje: [år, tekst, studiepoeng, farge i søylen]
-   Summen øverst regnes ut automatisk.
+   UTDANNING: lista under «Skole-TV»
+   Hver linje: [år, tekst, studiepoeng, farge på ruta]
    -------------------------------------------------------------------------- */
 export const UTDANNING = [
   ['2018–2021', 'OsloMet: Bachelor, yrkesfaglærer i service og samferdsel', 180, '#35102a'],
@@ -245,4 +244,18 @@ export const UTDANNING = [
   ['2023–2024', 'Universitetet i Agder: IKT og e-læring i klasserom og på nett', 30, '#0d5f59'],
   ['2024', 'Universitetet i Agder: Kunstig intelligens for lærere', 2.5, '#fff1cf'],
   ['2025', 'Gokstad Akademiet: Praktisk programmering og webutvikling. Fire emner, fire A-er', 30, '#23488c'],
+];
+
+/* --------------------------------------------------------------------------
+   LÅTER: lista som kommer opp når du trykker på «Musikk»
+   Hver linje: [fil i mappa «lyd» uten .mp3, tittel]
+   -------------------------------------------------------------------------- */
+export const LAATER = [
+  ['hvamed', 'Hva med nå?'],
+  ['snor', 'Det snør, og byen holder pusten'],
+  ['funky', 'Ffffunky'],
+  ['tamtam', 'Tam-Tam'],
+  ['rainbow', 'Rainbow Calling'],
+  ['jazz', 'Talkin’ all that jazz'],
+  ['steel', 'Steel Guitar'],
 ];

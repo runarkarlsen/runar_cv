@@ -7,14 +7,14 @@
      3. Bytte kanal, bilde og strøm
      4. Lyd: effekter og musikk
      5. Knapper, tastatur og sveip
-     6. Programoversikt og studiepoeng
+     6. Programoversikt og utdanning
      7. Skjult e-post og telefonnummer
      8. Start av siden og 3D-stua
 
    Tekster og bilder ligger i kanaler.js, ikke her.
    ========================================================================== */
 
-import { KANALER, UTDANNING } from './kanaler.js';
+import { KANALER, UTDANNING, LAATER } from './kanaler.js';
 
 /* ---------- 1. OPPSTART OG SMÅ HJELPERE ---------------------------------- */
 
@@ -146,6 +146,8 @@ function visKanal(nr, forsteGang = false) {
   hent('tittel').textContent = kanal.tittel;
   hent('historie').textContent = kanal.historie;
   hent('gjor').textContent = kanal.knapp;
+  hent('dkanal').textContent = kanal.nr;
+  visLaatliste(false);
   hent('skjerm').dataset.tv = kanal.tv; // stil.css bruker denne til å velge utseende
 
   // Marker riktig knapp på fjernkontrollen.
@@ -254,17 +256,130 @@ function byttLyd() {
   spillKanalbytte();
 }
 
-// Musikk-knappen spiller reggaelåta «Hva med nå?», som Runar har laget.
-function byttMusikk() {
+// Spiller en av Runars egne låter. Samme låt en gang til stopper den.
+// spillLaat(-1) stopper musikken uansett.
+function spillLaat(nr) {
   const musikk = hent('musikkfil');
-  if (musikk.paused) {
+  const stopp = nr < 0 || (!musikk.paused && musikk.dataset.nr === String(nr));
+  musikk.pause();
+  if (!stopp) {
+    if (musikk.dataset.nr !== String(nr)) {
+      musikk.dataset.nr = nr;
+      musikk.src = `lyd/${LAATER[nr][0]}.mp3`;
+    }
     musikk.volume = 0.45;
     musikk.play().catch(() => {});
-  } else {
-    musikk.pause();
   }
-  hent('musikk').setAttribute('aria-pressed', !musikk.paused);
+  visSpole(stopp ? null : musikk, stopp ? '' : LAATER[nr][1]);
+  if (!stopp && scrollY < 400) visHeleTv();
+  hent('musikk').setAttribute('aria-pressed', !stopp);
+  document.querySelectorAll('[data-laat]').forEach((k) => k.classList.toggle('gaar', !stopp && k.dataset.laat === String(nr)));
 }
+
+// Lista over låter i displayet. Musikk-knappen åpner og lukker den.
+hent('dmusikk').innerHTML = LAATER.map(([, tittel], i) => `<button data-laat="${i}"><i>${i + 1}</i><span>${tittel}</span></button>`).join('');
+hent('dmusikk').addEventListener('click', (e) => {
+  const knapp = e.target.closest('[data-laat]');
+  if (knapp) spillLaat(Number(knapp.dataset.laat));
+});
+function visLaatliste(apen) {
+  hent('dmusikk').hidden = !apen;
+  hent('dtekst').hidden = apen;
+  hent('musikk').setAttribute('aria-expanded', apen);
+  hent('tid').textContent = apen ? 'Velg låt' : kanal.tid;
+}
+
+/* Spolelinja nederst på siden */
+let spolerNaa = null; // lydfila linja styrer
+
+// På lave skjermer ruller vi litt ned, så spolelinja ikke dekker teksten på TV-en.
+function visHeleTv() {
+  setTimeout(() => {
+    const dekket = hent('skjerm').getBoundingClientRect().bottom - (hent('spole').getBoundingClientRect().top - 34);
+    if (!hent('spole').hidden && dekket > 0) scrollBy({ top: dekket });
+  }, 900);
+}
+
+const spillEllerPause = (spiller) => (spiller.paused ? spiller.play().catch(() => {}) : spiller.pause());
+
+// visSpole(null) skjuler linja.
+function visSpole(lyd, tittel) {
+  spolerNaa = lyd;
+  vilTil = null;
+  hent('spole').hidden = !lyd;
+  document.body.classList.toggle('spoler', Boolean(lyd));
+  if (!lyd) return document.body.classList.remove('spiller');
+  hent('spoleTittel').textContent = tittel;
+  oppdaterSpole();
+}
+
+// 75 sekunder blir til «1:15»
+const somKlokke = (sek) => `${Math.floor(sek / 60)}:${String(Math.floor(sek % 60)).padStart(2, '0')}`;
+
+function oppdaterSpole() {
+  if (!spolerNaa) return;
+  const lengde = Number.isFinite(spolerNaa.duration) ? spolerNaa.duration : 0;
+  hent('spoleTid').max = lengde || 100;
+  hent('spoleTid').value = spolerNaa.currentTime;
+  hent('spoleTid').setAttribute('aria-valuetext', `${somKlokke(spolerNaa.currentTime)} av ${somKlokke(lengde)}`);
+  hent('spoleKlokke').textContent = `${somKlokke(spolerNaa.currentTime)} / ${lengde ? somKlokke(lengde) : '–:––'}`;
+  hent('spolePause').textContent = spolerNaa.paused ? 'Spill' : 'Pause';
+  // Søylene i displayet hopper bare når det faktisk er lyd
+  document.body.classList.toggle('spiller', !spolerNaa.paused && !spolerNaa.muted);
+}
+
+let vilTil = null; // sekundet vi er på vei til, mens fila hentes
+
+// Hopper til et bestemt sekund. Stopper litt før slutten, så opptaket ikke bare blir borte.
+async function spolTil(sekund) {
+  const spiller = spolerNaa;
+  if (!spiller || !Number.isFinite(spiller.duration)) return;
+  const maal = Math.min(Math.max(0, sekund), spiller.duration - 0.5);
+  const { seekable } = spiller;
+  const kanSpole = seekable.length && seekable.end(seekable.length - 1) >= maal;
+  vilTil = maal;
+  if (!kanSpole && henter === spiller.src) return; // hentes alt, og havner på det nye målet
+  if (!kanSpole) await hentHele(spiller);
+  if (vilTil === null || spolerNaa !== spiller) return; // et nyere trykk har tatt over
+  spiller.currentTime = vilTil;
+  vilTil = null;
+  oppdaterSpole();
+}
+
+// Noen nettsteder lar oss ikke hoppe i en fil som ikke er ferdig hentet.
+// Da henter vi hele fila først, og fortsetter der vi var.
+let henter = ''; // fila vi holder på å hente
+async function hentHele(spiller) {
+  const adresse = spiller.src;
+  if (adresse.startsWith('blob:') || henter === adresse) return;
+  henter = adresse;
+  const gikk = !spiller.paused;
+  try {
+    const hele = await (await fetch(adresse, { cache: 'no-store' })).blob();
+    if (spiller.src !== adresse) return; // noe annet er satt på i mellomtida
+    spiller.preload = 'auto'; // ellers venter nettleseren til noen trykker på spill
+    spiller.src = URL.createObjectURL(hele);
+    await new Promise((ferdig) => spiller.addEventListener('loadedmetadata', ferdig, { once: true }));
+    if (gikk) spiller.play().catch(() => {});
+  } catch (feil) {
+    console.warn('Fikk ikke spolt', feil);
+  } finally {
+    henter = '';
+  }
+}
+
+// Forrige eller neste låt i lista
+const byttLaat = (retning) => spillLaat((Number(hent('musikkfil').dataset.nr) + retning + LAATER.length) % LAATER.length);
+
+hent('spoleTid').oninput = (e) => spolTil(Number(e.target.value));
+hent('spoleTilbake').onclick = () => spolTil((vilTil ?? spolerNaa.currentTime) - 10);
+hent('spoleFrem').onclick = () => spolTil((vilTil ?? spolerNaa.currentTime) + 10);
+hent('spoleForrige').onclick = () => byttLaat(-1);
+hent('spoleNeste').onclick = () => byttLaat(1);
+hent('spolePause').onclick = () => spillEllerPause(spolerNaa);
+hent('spoleStopp').onclick = () => spillLaat(-1);
+for (const hendelse of ['timeupdate', 'play', 'pause', 'durationchange']) hent('musikkfil').addEventListener(hendelse, oppdaterSpole);
+hent('musikkfil').onended = () => byttLaat(1); // neste låt av seg selv
 
 /* ---------- 5. KNAPPER, TASTATUR OG SVEIP --------------------------------- */
 
@@ -296,7 +411,7 @@ hent('vri').onclick = () => steg(1);
 hent('forrige').onclick = () => steg(-1);
 hent('strom').onclick = () => settStrom(!paa);
 hent('lyd').onclick = byttLyd;
-hent('musikk').onclick = byttMusikk;
+hent('musikk').onclick = () => visLaatliste(hent('dmusikk').hidden);
 hent('opp').onclick = () => scrollTo({ top: 0 });
 
 // Sveip på skjermen bytter kanal, et trykk viser neste bilde.
@@ -311,6 +426,18 @@ hent('skjerm').onpointerup = (e) => {
   else if (Math.abs(lengde) < 12) nesteBilde();
 };
 
+// Styringen vipper litt etter musa, så du ser at den er et ordentlig apparat.
+if (!rolig && matchMedia('(hover: hover)').matches) {
+  addEventListener(
+    'pointermove',
+    (e) => {
+      hent('styring').style.setProperty('--mx', ((e.clientX / innerWidth) * 2 - 1).toFixed(3));
+      hent('styring').style.setProperty('--my', ((e.clientY / innerHeight) * 2 - 1).toFixed(3));
+    },
+    { passive: true },
+  );
+}
+
 // Tastaturet: tall 0–9 og pil venstre/høyre.
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
@@ -319,7 +446,7 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowLeft') steg(-1);
 });
 
-/* ---------- 6. PROGRAMOVERSIKT OG STUDIEPOENG ----------------------------- */
+/* ---------- 6. PROGRAMOVERSIKT OG UTDANNING ------------------------------ */
 
 // Lager én knapp for hver kanal som har feltet «linje» i kanaler.js.
 hent('program').innerHTML = KANALER.filter((k) => k.linje)
@@ -338,13 +465,11 @@ hent('program').addEventListener('click', (e) => {
   scrollTo({ top: 0 });
 });
 
-// Regner sammen studiepoengene og lager søyle og liste.
+// Lista under «Skole-TV»
 const norskTall = (tall) => String(tall).replace('.', ',');
-hent('sum').textContent = norskTall(UTDANNING.reduce((sum, u) => sum + u[2], 0));
-hent('soyle').innerHTML = UTDANNING.map((u) => `<i style="flex:${u[2]};background:${u[3]}"></i>`).join('');
 hent('studier').innerHTML = UTDANNING.map(
   ([aar, tekst, poeng, farge]) => `
-    <li><i style="background:${farge}"></i><b>${aar}</b><span>${tekst}</span><strong>${norskTall(poeng)}</strong></li>`,
+    <li><i style="background:${farge}"></i><b>${aar}</b><span>${tekst}</span><small>${norskTall(poeng)} stp</small></li>`,
 ).join('');
 
 /* ---------- 7. SKJULT E-POST OG TELEFONNUMMER -----------------------------

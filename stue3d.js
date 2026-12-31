@@ -18,6 +18,12 @@
      Farger på tapet:     TAPETER i del 4.
      Bilder på veggen:    VEGGBILDER i del 4.
      Hvordan TV-ene ser ut: tver.js.
+     Overflater:          bildene i mappa stua. De som slutter på _n er relieff,
+                          og de som slutter på _r er hvor blank flaten er.
+
+   Romlyset i stua/rom.png er laget av et ekte 360-graders bilde av et rom
+   («Lebombo» fra Poly Haven, fritt å bruke, CC0). Resten av bildene i mappa er
+   laget med et program for denne siden.
    ========================================================================== */
 
 import * as T from './three.module.min.js';
@@ -59,6 +65,30 @@ export async function startStue(app) {
 
   // Vent på skriftene, ellers blir teksten på TV-ene feil.
   await Promise.all(['40px "Bowlby One"', '40px VT323'].map((f) => document.fonts.load(f).catch(() => {})));
+
+  // Hent overflatene før vi bygger. Mangler et bilde, bruker vi bare fargen i stedet.
+  const flater = {};
+  const hentBilde = new T.TextureLoader();
+  await Promise.all(
+    ['tre', 'tre_n', 'gulv', 'gulv_n', 'gulv_r', 'vegg_n', 'vev_n', 'teppe_n'].map(async (navn) => {
+      try {
+        const t = await hentBilde.loadAsync(`stua/${navn}.jpg`);
+        t.wrapS = t.wrapT = T.RepeatWrapping;
+        t.anisotropy = 8;
+        if (!navn.includes('_')) t.colorSpace = T.SRGBColorSpace;
+        flater[navn] = t;
+      } catch {
+        flater[navn] = null;
+      }
+    }),
+  );
+  // Samme bilde med en annen størrelse på mønsteret
+  const flate = (navn, bort, opp) => {
+    if (!flater[navn]) return null;
+    const t = flater[navn].clone();
+    t.repeat.set(bort, opp);
+    return t;
+  };
 
   const scene = new T.Scene();
   const kamera = new T.PerspectiveCamera(30, 1, 0.1, 80);
@@ -242,52 +272,51 @@ export async function startStue(app) {
       c.fillRect(0, 0, 256, 256);
     });
 
-  // Treverk med årer og kvister
-  const arer = tegnet(1024, 512, (c, w, h) => {
-    const g = c.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#9a5426');
-    g.addColorStop(0.5, '#7f3f18');
-    g.addColorStop(1, '#8f4b20');
-    c.fillStyle = g;
-    c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 150; i++) {
-      const y = (i * h) / 150;
-      c.strokeStyle = i % 3 ? 'rgba(48,16,4,.22)' : 'rgba(240,150,80,.16)';
-      c.lineWidth = 0.6 + ((i * 7) % 5) * 0.5;
-      c.beginPath();
-      c.moveTo(0, y);
-      for (let x = 0; x <= w; x += 24) c.lineTo(x, y + Math.sin(x * 0.006 + i * 0.05) * 9 + Math.sin(x * 0.017 + i * 0.31) * 3);
-      c.stroke();
-    }
-  }, [0.24, 0.33]);
-
-  const treverk = new T.MeshPhysicalMaterial({ map: arer, roughness: 0.46, clearcoat: 0.75, clearcoatRoughness: 0.16 });
+  // Valnøtt med lakk
+  const treverk = new T.MeshPhysicalMaterial({
+    color: flater.tre ? '#ffffff' : '#7f3f18', map: flate('tre', 0.3, 0.42),
+    normalMap: flate('tre_n', 0.3, 0.42), normalScale: new T.Vector2(0.35, 0.35),
+    roughness: 0.42, clearcoat: 0.7, clearcoatRoughness: 0.14,
+  });
   const krom = stoff('#e8e2d6', { metalness: 1, roughness: 0.2 });
   const gull = stoff('#e0a84a', { metalness: 1, roughness: 0.28 });
   const sortPlast = lakk('#1b1216');
 
   /* ---------- 3. LYS ---------- */
 
-  // Et usynlig rom med lysende flater. Gir speilinger i metall og lakk.
-  {
-    const rom = new T.Scene();
-    rom.background = new T.Color('#3a2430');
-    const lysflate = (farge, styrke, b, h, x, y, z) => {
-      const f = new T.Mesh(new T.BoxGeometry(b, h, 0.1), new T.MeshBasicMaterial({ color: new T.Color(farge).multiplyScalar(styrke) }));
-      f.position.set(x, y, z);
-      f.lookAt(0, 0, 0);
-      rom.add(f);
-    };
-    lysflate('#fff1d8', 7, 3, 4, -6, 4, 5);
-    lysflate('#ffb35c', 5, 2, 2, 6, 2, 4);
-    lysflate('#9fd8ff', 3, 4, 2, 2, 6, -2);
-    lysflate('#ff9a5c', 1.4, 9, 2, 0, -5, 3);
-    scene.environment = new T.PMREMGenerator(maler).fromScene(rom, 0.035).texture;
+  // Et ekte rom rundt oss, som speiler seg i lakk, metall og glass. Bildet er pakket
+  // slik at øverste halvdel er farger og nederste halvdel er lysstyrke. Da kan et
+  // vindu være mange ganger lysere enn det hviteste hvite i et vanlig bilde.
+  try {
+    const bilde = await new T.ImageLoader().loadAsync('stua/rom.png');
+    const w = bilde.width, h = bilde.height / 2;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h * 2;
+    const penn = c.getContext('2d', { willReadFrequently: true });
+    penn.drawImage(bilde, 0, 0);
+    const p = penn.getImageData(0, 0, w, h * 2).data;
+    const lys = new Uint16Array(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      const rad = h - 1 - Math.floor(i / w); // three.js teller nedenfra
+      const ut = (rad * w + (i % w)) * 4;
+      const styrke = 2 ** (p[(i + w * h) * 4] - 128) / 255;
+      for (let k = 0; k < 3; k++) lys[ut + k] = T.DataUtils.toHalfFloat(p[i * 4 + k] * styrke);
+      lys[ut + 3] = T.DataUtils.toHalfFloat(1);
+    }
+    const kart = new T.DataTexture(lys, w, h, T.RGBAFormat, T.HalfFloatType);
+    kart.mapping = T.EquirectangularReflectionMapping;
+    kart.magFilter = kart.minFilter = T.LinearFilter;
+    kart.needsUpdate = true;
+    scene.environment = new T.PMREMGenerator(maler).fromEquirectangular(kart).texture;
+    scene.environmentRotation.y = 2.5; // vinduet bak oss, litt til venstre
     scene.environmentIntensity = 0.42;
+  } catch (feil) {
+    console.warn('Romlyset mangler', feil);
   }
-  const romlys = new T.HemisphereLight('#ffe9c8', '#6a2f3a', 0.95); // jevnt lys overalt
+  const romlys = new T.HemisphereLight('#ffe9c8', '#5a3a30', 0.5); // jevnt lys overalt
   scene.add(romlys);
-  const taklys = new T.SpotLight('#ffe0b0', 190, 30, 0.62, 0.7, 1.7); // lager skyggene
+  const taklys = new T.SpotLight('#ffe2bd', 150, 30, 0.62, 0.8, 1.7); // lager skyggene
   taklys.position.set(-5.5, 7.5, 8.5);
   taklys.target.position.set(0.4, -0.6, -0.6);
   taklys.castShadow = true;
@@ -296,6 +325,36 @@ export async function startStue(app) {
   taklys.shadow.normalBias = 0.02;
   taklys.shadow.radius = 5;
   scene.add(taklys, taklys.target);
+
+  // Sola gjennom et vindu bak oss. Bildet under er vinduet: fire ruter med sprosser,
+  // og skyggen av noen blader utenfor.
+  const sol = new T.SpotLight('#ffd49a', 260, 40, 0.3, 0.25, 1.5);
+  sol.position.set(-9.5, 6.4, 11);
+  sol.target.position.set(1.5, 0.1, -2.7);
+  sol.castShadow = true;
+  sol.shadow.mapSize.set(1024, 1024);
+  sol.shadow.bias = -0.0008;
+  sol.shadow.normalBias = 0.03;
+  sol.shadow.radius = 4;
+  sol.map = tegnet(512, 512, (c, w) => {
+    c.fillStyle = '#000';
+    c.fillRect(0, 0, w, w);
+    c.filter = 'blur(5px)';
+    c.fillStyle = '#fff';
+    for (const [x, y] of [[96, 84], [264, 84], [96, 262], [264, 262]]) c.fillRect(x, y, 152, 164);
+    c.filter = 'blur(7px)';
+    c.fillStyle = 'rgba(0,0,0,.62)';
+    for (let i = 0; i < 26; i++) {
+      c.save();
+      c.translate(300 + Math.sin(i * 2.1) * 130, 120 + ((i * 37) % 190));
+      c.rotate(i * 1.7);
+      c.beginPath();
+      c.ellipse(0, 0, 30, 9, 0, 0, 7);
+      c.fill();
+      c.restore();
+    }
+  });
+  scene.add(sol, sol.target);
   const lampelys = new T.PointLight('#ff9a4a', 14, 9, 1.8);
   const skjermlys = new T.PointLight('#7fd8ff', 16, 9, 1.6);
   skjermlys.position.set(-0.5, -0.1, 1.7);
@@ -319,7 +378,7 @@ export async function startStue(app) {
   const TAPETER = {
     // 60- og 70-tallet: store sirkler
     sirkler: () => tegnet(512, 512, (c, w) => {
-      c.fillStyle = '#f3ac1f';
+      c.fillStyle = '#d39a3c';
       c.fillRect(0, 0, w, w);
       const sirkel = (x, y, r, f) => {
         c.fillStyle = f;
@@ -328,10 +387,10 @@ export async function startStue(app) {
         c.fill();
       };
       for (const [x, y] of [[128, 128], [384, 128], [128, 384], [384, 384]]) {
-        sirkel(x, y, 126, '#e88a12');
-        sirkel(x, y, 94, '#ffd062');
-        sirkel(x, y, 60, '#d9661a');
-        sirkel(x, y, 28, '#ffe6a6');
+        sirkel(x, y, 126, '#c27a2a');
+        sirkel(x, y, 94, '#e8c682');
+        sirkel(x, y, 60, '#b5552a');
+        sirkel(x, y, 28, '#efdcae');
       }
       korn(c, w, w);
     }, [22, 6.5]),
@@ -422,30 +481,28 @@ export async function startStue(app) {
     }, [14, 4]),
   };
   const ferdigeTapeter = {}; // tapetene lages første gang de trengs
-  const veggstoff = stoff('#cccccc', { roughness: 0.95 });
+  const veggstoff = stoff('#ffffff', { roughness: 0.88, normalMap: flate('vegg_n', 26, 7.7), normalScale: new T.Vector2(0.5, 0.5), envMapIntensity: 0.7 });
   const settTapet = (navn) => {
     veggstoff.map = ferdigeTapeter[navn] = ferdigeTapeter[navn] || TAPETER[navn]();
     veggstoff.needsUpdate = true;
   };
   legg(new T.PlaneGeometry(44, 13), veggstoff, 0, 3.4, -2.75, rom);
-  boks(44, 0.42, 0.12, stoff('#fff1cf'), 0, GULV + 0.2, -2.68, rom); // gulvlist
+  boks(44, 0.42, 0.12, stoff('#e9e0cd', { roughness: 0.4 }), 0, GULV + 0.2, -2.68, rom); // gulvlist
+  boks(44, 0.05, 0.16, stoff('#e9e0cd', { roughness: 0.4 }), 0, GULV + 0.03, -2.64, rom);
 
-  // Parkett
-  const parkett = tegnet(1024, 1024, (c) => {
-    for (let i = 0; i < 8; i++) {
-      for (let j = -1; j < 4; j++) {
-        const x = j * 340 + (i % 2) * 170;
-        c.fillStyle = `hsl(${[22, 18, 26, 20][(i * 3 + j + 4) % 4]} 48% ${27 + ((i * 7 + j * 5 + 20) % 5) * 2.3}%)`;
-        c.fillRect(x, i * 128, 338, 126);
-      }
-    }
-  }, [8.5, 3]);
-  const gulv = legg(new T.PlaneGeometry(44, 13), stoff('#fff', { map: parkett, roughness: 0.42 }), 0, GULV, 3.6, rom);
+  // Eikeparkett med relieff og blanke flekker
+  const gulv = legg(
+    new T.PlaneGeometry(44, 13),
+    stoff(flater.gulv ? '#ffffff' : '#6b4426', {
+      map: flate('gulv', 11, 3.25), normalMap: flate('gulv_n', 11, 3.25), roughnessMap: flate('gulv_r', 11, 3.25), roughness: 0.95, envMapIntensity: 1.5,
+    }),
+    0, GULV, 3.6, rom,
+  );
   gulv.rotation.x = -Math.PI / 2;
 
   // Rundt teppe med ringer
   const teppebilde = tegnet(512, 512, (c, w) => {
-    ['#d8321f', '#ff7a2a', '#fff1cf', '#2bb3aa', '#35102a', '#f3ac1f'].forEach((f, i) => {
+    ['#a93a24', '#cf7134', '#e9dcc0', '#3f8f89', '#3d1f33', '#cf972f'].forEach((f, i) => {
       c.fillStyle = f;
       c.beginPath();
       c.arc(w / 2, w / 2, w / 2 - i * 42, 0, 7);
@@ -453,56 +510,135 @@ export async function startStue(app) {
     });
     korn(c, w, w, 9000);
   });
-  sylinder(3.5, 3.5, 0.05, stoff('#fff', { roughness: 1, map: teppebilde }), 0, GULV + 0.03, 1.2, rom).scale.z = 0.62;
+  sylinder(3.5, 3.5, 0.05, stoff('#fff', { roughness: 1, map: teppebilde, normalMap: flate('teppe_n', 3, 3), normalScale: new T.Vector2(1.6, 1.6), envMapIntensity: 0.4 }), 0, GULV + 0.03, 1.2, rom).scale.z = 0.62;
 
   // Stålampa. Trykk på skjermen for å slå den av og på.
   const lampe = gruppe(-3.45, GULV, -1.2, rom);
   sylinder(0.36, 0.4, 0.07, gull, 0, 0.04, 0, lampe);
   sylinder(0.03, 0.03, 3.7, gull, 0, 1.9, 0, lampe);
+  // Pæra skinner sterkest gjennom stoffet på midten
+  const lampeglod = tegnet(8, 256, (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h);
+    [[0, '#7a4a26'], [0.35, '#e8b482'], [0.6, '#fff0d8'], [0.8, '#eab586'], [1, '#8a5630']].forEach(([p, f]) => g.addColorStop(p, f));
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+  });
   const lampeskjerm = legg(
     new T.CylinderGeometry(0.42, 0.72, 0.8, 40, 1, true),
-    stoff('#ff7a2a', { emissive: '#ff6a1a', side: T.DoubleSide, roughness: 0.9 }),
+    stoff('#e08a4a', { emissive: '#ff8a3a', emissiveMap: lampeglod, side: T.DoubleSide, roughness: 0.95, normalMap: flate('vev_n', 12, 3) }),
     0, 3.95, 0, lampe,
   );
   lampeskjerm.castShadow = false;
   klikk(lampeskjerm, 'lampe');
   lampelys.position.set(-3.45, GULV + 3.9, -1.1);
 
-  // Potteplanter
+  // Potteplanter. Bladene er bøyd, og har årer og blank overflate.
   const blader = [];
+  const bladbilde = tegnet(256, 512, (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, w, 0);
+    [[0, '#2c5a2a'], [0.45, '#4c8440'], [0.5, '#8fb668'], [0.55, '#4a8040'], [1, '#28532a']].forEach(([p, f]) => g.addColorStop(p, f));
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 16; i++) {
+      const y = h - 20 - i * 32;
+      for (const side of [-1, 1]) {
+        c.strokeStyle = 'rgba(176,206,130,.5)';
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.moveTo(w / 2, y);
+        c.quadraticCurveTo(w / 2 + side * 70, y - 24, w / 2 + side * 128, y - 78);
+        c.stroke();
+        c.strokeStyle = 'rgba(12,34,12,.28)';
+        c.lineWidth = 7;
+        c.beginPath();
+        c.moveTo(w / 2, y + 14);
+        c.quadraticCurveTo(w / 2 + side * 70, y - 8, w / 2 + side * 128, y - 60);
+        c.stroke();
+      }
+    }
+    korn(c, w, h, 3000);
+  });
+  // Et blad er et rutenett som smalner i endene, brettes langs midten og henger ned i spissen.
+  const bladform = (heng) => {
+    const f = new T.PlaneGeometry(1, 1, 8, 16);
+    const p = f.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) * 2; // -1 til 1 på tvers
+      const t = p.getY(i) + 0.5; // 0 ved stilken, 1 i spissen
+      const b = 0.36 * Math.sin(Math.PI * t ** 0.72) ** 0.8;
+      const bolge = Math.sin(t * 17 + u * 2) * 0.018 * Math.abs(u);
+      p.setXYZ(i, u * b, t * 1.15 * (1 - heng * 0.25 * t), Math.abs(u) * b * 0.42 + bolge - heng * t * t * 0.62);
+    }
+    f.computeVertexNormals();
+    return f;
+  };
+  const bladformer = [bladform(0.35), bladform(0.7), bladform(1.05)];
+  const bladstoff = ['#ffffff', '#d6e8c8', '#b6d4b0'].map(
+    (f) => new T.MeshPhysicalMaterial({ color: f, map: bladbilde, side: T.DoubleSide, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4 }),
+  );
+  const stilkstoff = stoff('#5f8a48', { roughness: 0.6 });
   const plante = (x, z, hoyde) => {
     const g = gruppe(x, GULV, z, rom);
-    sylinder(0.42, 0.3, 0.62, stoff('#fff1cf'), 0, 0.32, 0, g);
-    const blad = new T.Shape();
-    blad.bezierCurveTo(0.5, 0.1, 0.5, 0.7, 0, 1.05);
-    blad.bezierCurveTo(-0.5, 0.7, -0.5, 0.1, 0, 0);
-    const form = new T.ShapeGeometry(blad, 10);
-    for (let i = 0; i < 13; i++) {
-      const lengde = hoyde * (0.45 + ((i * 5) % 7) / 9);
-      const retning = gruppe(0, 0.6, 0, g);
+    // Potte av glasert keramikk, dreid i ett stykke
+    const profil = [[0, 0], [0.27, 0], [0.3, 0.03], [0.4, 0.5], [0.42, 0.6], [0.41, 0.64], [0.37, 0.64], [0.35, 0.56], [0, 0.55]].map(([a, b]) => new T.Vector2(a, b));
+    legg(new T.LatheGeometry(profil, 48), new T.MeshPhysicalMaterial({ color: '#d9cbb0', roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.2 }), 0, 0, 0, g);
+    sylinder(0.355, 0.355, 0.02, stoff('#2c1c12', { roughness: 1, normalMap: flate('teppe_n', 1, 1) }), 0, 0.575, 0, g);
+    for (let i = 0; i < 15; i++) {
+      const lengde = hoyde * (0.4 + ((i * 5) % 7) / 9);
+      const retning = gruppe(0, 0.56, 0, g);
       retning.rotation.y = i * 2.4;
       const stilk = gruppe(0, 0, 0, retning);
-      stilk.rotation.x = 0.25 + ((i * 3) % 5) * 0.13;
-      sylinder(0.014, 0.02, lengde, stoff('#3f7a35'), 0, lengde / 2, 0, stilk);
-      const b = legg(form, stoff(['#2f7d3e', '#3f9a4a', '#256b38'][i % 3], { side: T.DoubleSide, roughness: 0.55 }), 0, lengde, 0, stilk);
-      b.rotation.x = 0.8;
-      b.scale.setScalar(0.62 + (i % 4) * 0.1);
+      stilk.rotation.x = 0.16 + ((i * 3) % 5) * 0.12;
+      sylinder(0.012, 0.022, lengde, stilkstoff, 0, lengde / 2, 0, stilk);
+      const b = legg(bladformer[i % 3], bladstoff[(i * 2) % 3], 0, lengde - 0.03, 0, stilk);
+      b.rotation.set(0.5 + (i % 4) * 0.12, Math.PI * 0 + ((i % 3) - 1) * 0.35, 0);
+      b.scale.setScalar(0.72 + (i % 4) * 0.13);
       blader.push({ stilk, hvile: stilk.rotation.x, i });
     }
   };
   plante(-5.1, -1.5, 1.7);
   plante(6.6, -1.6, 2.2);
 
+  // Myke skygger der ting møtes. Det er slike som får et rom til å se ekte ut.
+  const mykSkygge = (b, h, styrke, x, y, z, flatt = false) => {
+    const m = new T.Mesh(
+      new T.PlaneGeometry(b, h),
+      new T.MeshBasicMaterial({ map: skyggebilde, color: '#000', transparent: true, opacity: styrke, depthWrite: false, toneMapped: false }),
+    );
+    m.position.set(x, y, z);
+    if (flatt) m.rotation.x = -Math.PI / 2;
+    rom.add(m);
+    return m;
+  };
+  const skyggebilde = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const p = c.getContext('2d');
+    const g = p.createRadialGradient(64, 64, 4, 64, 64, 64);
+    [[0, 1], [0.35, 0.72], [0.7, 0.22], [1, 0]].forEach(([sted, a]) => g.addColorStop(sted, `rgba(255,255,255,${a})`));
+    p.fillStyle = g;
+    p.fillRect(0, 0, 128, 128);
+    return new T.CanvasTexture(c);
+  })();
+  mykSkygge(7.4, 3.2, 0.72, 0, GULV + 0.062, -0.75, true); // under TV-en
+  mykSkygge(7.6, 6, 0.42, 0.25, -0.35, -2.735); // på veggen bak TV-en
+  mykSkygge(70, 1.5, 0.6, 0, GULV + 0.008, -2.5, true); // der veggen møter gulvet
+  mykSkygge(70, 1.3, 0.35, 0, GULV + 0.5, -2.74);
+  mykSkygge(1.5, 1.2, 0.6, -5.1, GULV + 0.012, -1.5, true); // under plantene og lampa
+  mykSkygge(1.5, 1.2, 0.6, 6.6, GULV + 0.012, -1.6, true);
+  mykSkygge(1.2, 1, 0.55, -3.45, GULV + 0.012, -1.2, true);
+
   // Innrammede bilder på veggen
   const bildelaster = new T.TextureLoader();
   VEGGBILDER.forEach(([fil, x, y, b, h, skjev]) => {
     const g = gruppe(x, y, -2.66, rom);
     g.rotation.z = skjev;
+    mykSkygge(b + 0.75, h + 0.75, 0.5, x + 0.05, y - 0.08, -2.74);
     boks(b + 0.18, h + 0.18, 0.07, treverk, 0, 0, 0, g);
     boks(b + 0.08, h + 0.08, 0.075, stoff('#fff6e2'), 0, 0, 0.002, g);
     bildelaster.load(`bilder/${fil}`, (t) => {
       t.colorSpace = T.SRGBColorSpace;
-      legg(new T.PlaneGeometry(b, h), stoff('#fff', { map: t, roughness: 0.4 }), 0, 0, 0.045, g);
+      legg(new T.PlaneGeometry(b, h), new T.MeshPhysicalMaterial({ color: '#d8d8d8', map: t, roughness: 0.5, clearcoat: 0.8, clearcoatRoughness: 0.05 }), 0, 0, 0.045, g);
     });
   });
 
@@ -767,6 +903,7 @@ export async function startStue(app) {
         treghet = 0.02;
         maler.setPixelRatio(kvalitet === 1 ? 1 : 0.75);
         mal();
+        sol.castShadow = false;
         if (kvalitet === 2) taklys.castShadow = false;
       }
     }
@@ -810,7 +947,9 @@ export async function startStue(app) {
     skjermlys.color.copy(lysfarge);
     skjermlys.intensity = app.erPaa() ? 9 + blink * 60 + Math.sin(tid * 13) * Math.sin(tid * 7.3) * 1.6 : 0;
     const framtid = tv.epoke.tapet === 'framtid';
-    taklys.intensity = mykt(taklys.intensity, framtid ? 95 : 190, 3, d); // dempet lys i framtiden
+    taklys.intensity = mykt(taklys.intensity, framtid ? 95 : 150, 3, d); // dempet lys i framtiden
+    scene.environmentIntensity = mykt(scene.environmentIntensity, framtid ? 0.22 : 0.42, 3, d);
+    sol.intensity = mykt(sol.intensity, framtid ? 0 : 260, 3, d);
     glassStoff.uniforms.blink.value = blink;
     disko.position.y = mykt(disko.position.y, app.kanalNaa().nr === 99 ? 2.35 : 7.5, 2.2, d);
     disko.rotation.y = tid * 0.8;
