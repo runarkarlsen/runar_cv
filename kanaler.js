@@ -243,7 +243,7 @@ export const UTDANNING = [
   ['2022', 'OsloMet: Digital kompetanse for lærere', 30, '#a82213'],
   ['2023–2024', 'Universitetet i Agder: IKT og e-læring i klasserom og på nett', 30, '#0d5f59'],
   ['2024', 'Universitetet i Agder: Kunstig intelligens for lærere', 2.5, '#fff1cf'],
-  ['2025', 'Gokstad Akademiet: Praktisk programmering og webutvikling. Fire emner, fire A-er', 30, '#23488c'],
+  ['2025', 'Gokstad Akademiet: Praktisk programmering og webutvikling. <b>Fire emner, fire A-er</b>', 30, '#23488c'],
 ];
 
 /* --------------------------------------------------------------------------

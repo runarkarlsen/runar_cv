@@ -42,6 +42,14 @@ const GULV = -2.42; // høyden på gulvet
 const POPKORN = 30; // antall popkorn når siden åpner. Sett til 0 for å slå av.
 const POPKORN_TID = 2; // hvor mange sekunder hvert popkorn er i lufta
 
+// Mobiler og nettbrett får en lett utgave av stua: enklere flater, færre skygger,
+// ingen popkorn og 30 bilder i sekundet. Ellers kan grafikkbrikka gå tom for minne.
+const LETT = matchMedia('(pointer: coarse)').matches || innerWidth <= 860 || (navigator.deviceMemory || 8) <= 3;
+
+// Lakkert overflate. Den lette utgaven hopper over selve lakklaget.
+const fysisk = ({ clearcoat, clearcoatRoughness, ...resten }) =>
+  LETT ? new T.MeshStandardMaterial(resten) : new T.MeshPhysicalMaterial({ clearcoat, clearcoatRoughness, ...resten });
+
 /* «app» er forbindelsen til app.js: hvilken kanal som vises, om TV-en er på osv. */
 export async function startStue(app) {
   const hent = (id) => document.getElementById(id);
@@ -55,8 +63,8 @@ export async function startStue(app) {
   lerret.className = 'rom3d';
   lerret.setAttribute('aria-hidden', 'true');
 
-  const maler = new T.WebGLRenderer({ canvas: lerret, antialias: true, alpha: true, powerPreference: 'high-performance' });
-  maler.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
+  const maler = new T.WebGLRenderer({ canvas: lerret, antialias: true, alpha: true, powerPreference: LETT ? 'default' : 'high-performance' });
+  maler.setPixelRatio(Math.min(devicePixelRatio || 1, LETT ? 1.5 : 1.75));
   maler.shadowMap.enabled = true;
   maler.shadowMap.type = T.PCFSoftShadowMap;
   maler.toneMapping = T.ACESFilmicToneMapping; // mykere overgang mellom lys og mørke
@@ -70,11 +78,18 @@ export async function startStue(app) {
   const flater = {};
   const hentBilde = new T.TextureLoader();
   await Promise.all(
-    ['tre', 'tre_n', 'gulv', 'gulv_n', 'gulv_r', 'vegg_n', 'vev_n', 'teppe_n'].map(async (navn) => {
+    (LETT ? ['tre', 'gulv'] : ['tre', 'tre_n', 'gulv', 'gulv_n', 'gulv_r', 'vegg_n', 'vev_n', 'teppe_n']).map(async (navn) => {
       try {
         const t = await hentBilde.loadAsync(`stua/${navn}.jpg`);
+        if (LETT) {
+          // Halv størrelse bruker en fjerdedel av minnet
+          const lite = document.createElement('canvas');
+          lite.width = lite.height = 512;
+          lite.getContext('2d').drawImage(t.image, 0, 0, 512, 512);
+          t.image = lite;
+        }
         t.wrapS = t.wrapT = T.RepeatWrapping;
-        t.anisotropy = 8;
+        t.anisotropy = LETT ? 2 : 8;
         if (!navn.includes('_')) t.colorSpace = T.SRGBColorSpace;
         flater[navn] = t;
       } catch {
@@ -97,7 +112,7 @@ export async function startStue(app) {
 
   // Lager en overflate: farge, ruhet (roughness) og metall (metalness).
   const stoff = (farge, valg = {}) => new T.MeshStandardMaterial({ color: farge, roughness: 0.75, ...valg });
-  const lakk = (farge) => new T.MeshPhysicalMaterial({ color: farge, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1 });
+  const lakk = (farge) => fysisk({ color: farge, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1 });
 
   // Lager et bilde ved å tegne på et lite lerret. Brukes til tapet, gulv og skilt.
   const tegnet = (b, h, tegn, gjenta) => {
@@ -107,7 +122,7 @@ export async function startStue(app) {
     tegn(c.getContext('2d'), b, h);
     const t = new T.CanvasTexture(c);
     t.colorSpace = T.SRGBColorSpace;
-    t.anisotropy = 8;
+    t.anisotropy = LETT ? 2 : 8;
     if (gjenta) {
       t.wrapS = t.wrapT = T.RepeatWrapping;
       t.repeat.set(...gjenta);
@@ -273,7 +288,7 @@ export async function startStue(app) {
     });
 
   // Valnøtt med lakk
-  const treverk = new T.MeshPhysicalMaterial({
+  const treverk = fysisk({
     color: flater.tre ? '#ffffff' : '#7f3f18', map: flate('tre', 0.3, 0.42),
     normalMap: flate('tre_n', 0.3, 0.42), normalScale: new T.Vector2(0.35, 0.35),
     roughness: 0.42, clearcoat: 0.7, clearcoatRoughness: 0.14,
@@ -320,7 +335,8 @@ export async function startStue(app) {
   taklys.position.set(-5.5, 7.5, 8.5);
   taklys.target.position.set(0.4, -0.6, -0.6);
   taklys.castShadow = true;
-  taklys.shadow.mapSize.set(2048, 2048);
+  taklys.shadow.mapSize.setScalar(LETT ? 1024 : 2048);
+  if (LETT) maler.shadowMap.autoUpdate = false; // skyggene tegnes bare når TV-en byttes
   taklys.shadow.bias = -0.0006;
   taklys.shadow.normalBias = 0.02;
   taklys.shadow.radius = 5;
@@ -354,7 +370,7 @@ export async function startStue(app) {
       c.restore();
     }
   });
-  scene.add(sol, sol.target);
+  if (!LETT) scene.add(sol, sol.target);
   const lampelys = new T.PointLight('#ff9a4a', 14, 9, 1.8);
   const skjermlys = new T.PointLight('#7fd8ff', 16, 9, 1.6);
   skjermlys.position.set(-0.5, -0.1, 1.7);
@@ -574,14 +590,14 @@ export async function startStue(app) {
   };
   const bladformer = [bladform(0.35), bladform(0.7), bladform(1.05)];
   const bladstoff = ['#ffffff', '#d6e8c8', '#b6d4b0'].map(
-    (f) => new T.MeshPhysicalMaterial({ color: f, map: bladbilde, side: T.DoubleSide, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4 }),
+    (f) => fysisk({ color: f, map: bladbilde, side: T.DoubleSide, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4 }),
   );
   const stilkstoff = stoff('#5f8a48', { roughness: 0.6 });
   const plante = (x, z, hoyde) => {
     const g = gruppe(x, GULV, z, rom);
     // Potte av glasert keramikk, dreid i ett stykke
     const profil = [[0, 0], [0.27, 0], [0.3, 0.03], [0.4, 0.5], [0.42, 0.6], [0.41, 0.64], [0.37, 0.64], [0.35, 0.56], [0, 0.55]].map(([a, b]) => new T.Vector2(a, b));
-    legg(new T.LatheGeometry(profil, 48), new T.MeshPhysicalMaterial({ color: '#d9cbb0', roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.2 }), 0, 0, 0, g);
+    legg(new T.LatheGeometry(profil, 48), fysisk({ color: '#d9cbb0', roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.2 }), 0, 0, 0, g);
     sylinder(0.355, 0.355, 0.02, stoff('#2c1c12', { roughness: 1, normalMap: flate('teppe_n', 1, 1) }), 0, 0.575, 0, g);
     for (let i = 0; i < 15; i++) {
       const lengde = hoyde * (0.4 + ((i * 5) % 7) / 9);
@@ -638,7 +654,7 @@ export async function startStue(app) {
     boks(b + 0.08, h + 0.08, 0.075, stoff('#fff6e2'), 0, 0, 0.002, g);
     bildelaster.load(`bilder/${fil}`, (t) => {
       t.colorSpace = T.SRGBColorSpace;
-      legg(new T.PlaneGeometry(b, h), new T.MeshPhysicalMaterial({ color: '#d8d8d8', map: t, roughness: 0.5, clearcoat: 0.8, clearcoatRoughness: 0.05 }), 0, 0, 0.045, g);
+      legg(new T.PlaneGeometry(b, h), fysisk({ color: '#d8d8d8', map: t, roughness: 0.5, clearcoat: 0.8, clearcoatRoughness: 0.05 }), 0, 0, 0.045, g);
     });
   });
 
@@ -666,7 +682,16 @@ export async function startStue(app) {
 
   function visTv(navn) {
     if (tv && tv.navn === navn) return;
-    if (tv) tv.gruppe.visible = false;
+    if (tv) {
+      tv.gruppe.visible = false;
+      // Frigjør minnet til den gamle TV-en. Den hentes fram igjen når den trengs.
+      if (LETT) {
+        tv.gruppe.traverse((ting) => {
+          ting.geometry?.dispose();
+          ting.material?.map?.dispose();
+        });
+      }
+    }
     if (!ferdigeTver[navn]) {
       const g = new T.Group();
       scene.add(g);
@@ -677,6 +702,7 @@ export async function startStue(app) {
     }
     tv = ferdigeTver[navn];
     tv.gruppe.visible = true;
+    maler.shadowMap.needsUpdate = true;
     settTapet(tv.epoke.tapet);
     // Nye TV-er har ingen knapper. Der ligger fjernkontrollen klar i stedet for hintet.
     hint.hidden = !!tv.epoke.fjern;
@@ -695,7 +721,7 @@ export async function startStue(app) {
 
   const popkorn = [];
   function kastPopkorn(antall) {
-    if (app.rolig) return;
+    if (app.rolig || LETT) return;
     const form = new T.SphereGeometry(0.06, 10, 8);
     const lyst = stoff('#fff1cf', { roughness: 0.45 });
     const gult = stoff('#ffd062', { roughness: 0.45 });
@@ -963,9 +989,33 @@ export async function startStue(app) {
     leggSkjerm();
   };
 
+  // Går grafikkbrikka tom for minne, forsvinner 3D-bildet. Da setter vi inn den
+  // enkle TV-en i stedet, og husker det til fanen lukkes. Siden blir aldri hvit.
+  let stoppet = false;
+  lerret.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    stoppet = true;
+    try {
+      sessionStorage.setItem('enkelTv', '1');
+    } catch {
+      // nettleseren lagrer ikke, og det går fint
+    }
+    Object.assign(app.stue, { kanalByttet() {}, bildeByttet() {}, strommen() {} });
+    document.documentElement.classList.remove('d3');
+    skjerm.style.cssText = '';
+    plass.prepend(skjerm);
+    hint.remove();
+    lerret.remove();
+  });
+
+  let sistMalt = 0;
   const gaa = (naa) => {
+    if (stoppet) return;
     requestAnimationFrame(gaa);
-    if (synlig && !document.hidden) tegnRamme(naa);
+    if (LETT && naa - sistMalt < 30) return;
+    if (!synlig || document.hidden) return;
+    sistMalt = naa;
+    tegnRamme(naa);
   };
   tegnRamme(performance.now());
   requestAnimationFrame(gaa);

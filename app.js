@@ -271,7 +271,6 @@ function spillLaat(nr) {
     musikk.play().catch(() => {});
   }
   visSpole(stopp ? null : musikk, stopp ? '' : LAATER[nr][1]);
-  if (!stopp && scrollY < 400) visHeleTv();
   hent('musikk').setAttribute('aria-pressed', !stopp);
   document.querySelectorAll('[data-laat]').forEach((k) => k.classList.toggle('gaar', !stopp && k.dataset.laat === String(nr)));
 }
@@ -291,14 +290,6 @@ function visLaatliste(apen) {
 
 /* Spolelinja nederst på siden */
 let spolerNaa = null; // lydfila linja styrer
-
-// På lave skjermer ruller vi litt ned, så spolelinja ikke dekker teksten på TV-en.
-function visHeleTv() {
-  setTimeout(() => {
-    const dekket = hent('skjerm').getBoundingClientRect().bottom - (hent('spole').getBoundingClientRect().top - 34);
-    if (!hent('spole').hidden && dekket > 0) scrollBy({ top: dekket });
-  }, 900);
-}
 
 const spillEllerPause = (spiller) => (spiller.paused ? spiller.play().catch(() => {}) : spiller.pause());
 
@@ -426,6 +417,26 @@ hent('skjerm').onpointerup = (e) => {
   else if (Math.abs(lengde) < 12) nesteBilde();
 };
 
+// Displayet får plass til den lengste teksten med en gang. Ellers ville tastene
+// flyttet seg når du bytter kanal, og neste trykk kunne truffet feil.
+function settDisplayhoyde() {
+  const prove = hent('dtekst').cloneNode(true);
+  prove.hidden = false;
+  prove.removeAttribute('aria-live');
+  prove.style.cssText = `position:absolute;visibility:hidden;width:${hent('dtekst').parentElement.clientWidth - 36}px`;
+  hent('dtekst').parentElement.append(prove);
+  let hoyest = 0;
+  for (const k of KANALER) {
+    prove.querySelector('h2').textContent = k.tittel;
+    prove.querySelector('p').textContent = k.historie;
+    hoyest = Math.max(hoyest, prove.offsetHeight);
+  }
+  prove.remove();
+  hent('styring').style.setProperty('--dhoyde', `${Math.min(hoyest, 400)}px`);
+}
+document.fonts.ready.then(settDisplayhoyde);
+addEventListener('resize', settDisplayhoyde);
+
 // Styringen vipper litt etter musa, så du ser at den er et ordentlig apparat.
 if (!rolig && matchMedia('(hover: hover)').matches) {
   addEventListener(
@@ -511,8 +522,17 @@ addEventListener('hashchange', () => {
 });
 visKanal(kanalFraAdressen(), true);
 
+// Den enkle TV-en brukes hvis 3D har sviktet i denne fanen, eller hvis adressen har ?enkel
+const vilHaEnkel = () => {
+  try {
+    return new URLSearchParams(location.search).has('enkel') || sessionStorage.getItem('enkelTv') === '1';
+  } catch {
+    return false;
+  }
+};
+
 // 3D-stua hentes til slutt. Klarer ikke maskinen 3D, brukes den enkle TV-en.
-import('./stue3d.js')
+(vilHaEnkel() ? Promise.reject(new Error('Enkel TV er valgt')) : import('./stue3d.js'))
   .then((modul) =>
     modul.startStue({
       stue, // her legger 3D-stua inn sine egne funksjoner

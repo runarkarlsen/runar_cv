@@ -59,7 +59,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; }
 /* To kolonner: TV til venstre, boks til høyre */
 .sofa { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1.36fr) minmax(300px, 1fr); gap: clamp(18px, 3vw, 40px); align-items: end; }
 
-.tv { position: relative; background: linear-gradient(#a8541f, #7c3711); border-radius: 26px; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 14px; margin-bottom: 48px; }
+.tv { position: relative; background: #7c3711 url(stua/tre.jpg) 0 0/620px; box-shadow: inset 0 2px 1px #ffd9a866, inset 0 -4px 5px #0009, 0 18px 30px #0007; border-radius: 26px; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 14px; margin-bottom: 48px; }
 
 .skjerm { position: relative; aspect-ratio: 4/3; border-radius: 9%/11%; overflow: hidden; background: #120810; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .skjerm svg, .skjerm canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -119,6 +119,8 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; }
 .display p { margin-top: 9px; font-size: 16px; line-height: 1.5; }
 .display [hidden] { display: none !important; }
 
+#dtekst, #dmusikk { min-height: var(--dhoyde, 0); align-content: start; }
+
 /* Lista over låter */
 #dmusikk { display: grid; gap: 4px; margin: 8px -8px 0; }
 #dmusikk button { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 4px 10px; border-radius: 6px; background: #86f3df12; font-weight: 600; font-size: 16px; line-height: 1.2; text-align: start; }
@@ -137,15 +139,17 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; }
 .spiller .vu i:nth-child(5n+2) { animation-duration: .43s; animation-delay: -.2s; }
 @keyframes vu { from { clip-path: inset(72% 0 0); } to { clip-path: inset(8% 0 0); } }
 
-/* Tastene. --kant er fargen på siden av tasten, og blir borte når den trykkes ned. */
-.rod, .fjern button { --kant: #8d826f; position: relative; font-weight: 800; transition: transform .07s, box-shadow .07s; box-shadow: inset 0 1px 0 #fffc, inset 0 -2px 3px #0002, 0 1px 0 var(--kant), 0 2px 0 var(--kant), 0 3px 0 var(--kant), 0 4px 0 var(--kant), 0 5px 0 var(--kant), 0 6px 1px #0009, 0 10px 9px #0006; }
-.rod:active, .fjern button:active { transform: translateY(4px); box-shadow: inset 0 1px 0 #fff8, inset 0 2px 5px #0004, 0 1px 0 var(--kant), 0 2px 1px #0009; }
+/* Tastene. --kant er fargen på siden av tasten, og blir borte når den trykkes ned.
+   Tastene flyttes med top, ikke transform. Med transform mister nettleseren
+   klikket, fordi styringen er vridd i 3D. */
+.rod, .fjern button { --kant: #8d826f; position: relative; font-weight: 800; top: 0; transition: top .07s, box-shadow .07s; box-shadow: inset 0 1px 0 #fffc, inset 0 -2px 3px #0002, 0 1px 0 var(--kant), 0 2px 0 var(--kant), 0 3px 0 var(--kant), 0 4px 0 var(--kant), 0 5px 0 var(--kant), 0 6px 1px #0009, 0 10px 9px #0006; }
+.rod:active, .fjern button:active { top: 4px; box-shadow: inset 0 1px 0 #fff8, inset 0 2px 5px #0004, 0 1px 0 var(--kant), 0 2px 1px #0009; }
 .rod { --kant: #7e1509; margin-top: 18px; width: 100%; min-height: 52px; border-radius: 9px; padding: 8px 14px; font-size: 18px; color: #fff; background: linear-gradient(#c5301d, #ad2413); }
 .rod:hover { background: linear-gradient(#d63a25, #ba2917); }
 .fjern { margin-top: 18px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 13px 9px; }
 .fjern button { min-height: 44px; border-radius: 7px; font-size: 17px; color: #2a1d16; background: linear-gradient(#f3ead8, #d9ceb8); }
 .fjern button:hover { background: linear-gradient(#fff8ea, #e5dac4); }
-.fjern [data-tall][aria-current="true"] { --kant: #a85a10; background: linear-gradient(#ffd08a, #ff9f36); box-shadow: inset 0 1px 0 #fffc, 0 1px 0 var(--kant), 0 2px 0 var(--kant), 0 3px 0 var(--kant), 0 5px 1px #0008, 0 0 20px #ff9f36b0; transform: translateY(2px); }
+.fjern [data-tall][aria-current="true"] { --kant: #a85a10; background: linear-gradient(#ffd08a, #ff9f36); box-shadow: inset 0 1px 0 #fffc, 0 1px 0 var(--kant), 0 2px 0 var(--kant), 0 3px 0 var(--kant), 0 5px 1px #0008, 0 0 20px #ff9f36b0; top: 2px; }
 .fjern .bred { grid-column: span 5; display: grid; grid-template-columns: repeat(6, 1fr); gap: 13px 9px; }
 .fjern .bred > * { grid-column: span 2; }
 .fjern .bred #musikk { grid-column: span 4; }
@@ -263,7 +267,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; }
 .rom3d { position: absolute; left: 0; top: 0; z-index: 1; display: block; touch-action: pan-y; } /* selve 3D-bildet */
 
 /* Plassen der 3D-TV-en skal stå */
-.d3 .tv { display: block; background: none; padding: 0; margin: 0; aspect-ratio: 5/5.15; max-height: min(780px, 92vh); justify-self: center; width: 100%; pointer-events: none; }
+.d3 .tv { display: block; background: none; box-shadow: none; padding: 0; margin: 0; aspect-ratio: 5/5.15; max-height: min(780px, 92vh); justify-self: center; width: 100%; pointer-events: none; }
 .d3 .panel { display: none; }
 
 /* Skjermen ligger bak et hull i 3D-bildet. stue3d.js regner ut nøyaktig hvor. */
